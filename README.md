@@ -259,6 +259,25 @@ docker cp db/seeds/005_valoraciones_prueba.sql faltauno-postgres:/tmp/seed5.sql
 docker exec faltauno-postgres psql -U faltauno -d faltauno -v ON_ERROR_STOP=1 -f /tmp/seed5.sql
 ```
 
+## CU41 Actualizar el estado de las actividades
+
+La API corre dos tareas programadas desde que arranca (`api/src/modulos/estados-actividades`):
+
+| Tarea     | Cuándo corre                                     | Qué hace                                                                                                                                    |
+| --------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Inicio    | Al arrancar la API y después cada 10 minutos     | Pasa a **Iniciada** las actividades Programadas cuya fecha y hora de inicio ya llegó                                                        |
+| Archivado | Todos los días a las **23:55** (hora de Uruguay) | Pasa a **Archivada** las Iniciadas con 14 días o más desde su inicio, vencen sus invitaciones pendientes y avisa a los participantes (CU40) |
+
+- Cada cambio es un `UPDATE` condicional (`WHERE estado = 'programada'`, etc.): si el organizador la canceló, otra ejecución ya la procesó u otra API apunta a la misma base, no se aplica dos veces ni se repiten las notificaciones.
+- Cada actividad va en su propia transacción: si una falla, queda en el log (`cu41_inicio_actividad_fallida` / `cu41_archivado_actividad_fallida`) y se reintenta en la próxima ejecución.
+- Cada ejecución deja su resultado en el log: `cu41_inicio_ejecutada`, `cu41_archivado_ejecutada` o `..._sin_cambios`.
+- Texto del aviso: `"<actividad>" fue archivada. Ya podés valorar a los demás participantes.` (tipo `actividadArchivada`).
+- Pendientes, porque esos casos de uso todavía no existen: lista de espera (CU35), pronóstico de n8n (CU15) y chat en solo lectura (CU16).
+
+Con este cambio también se puede **unir a una actividad Iniciada** que tenga lugar (CU11 V3); solo las Archivadas responden `ACTIVIDAD_NO_ADMITE_INCORPORACIONES`.
+
+**Probar en local:** al levantar la API, las actividades de prueba con fecha pasada que estaban Programadas pasan a Iniciada en el primer minuto. Para probar el archivado sin esperar a las 23:55, se puede poner una actividad Iniciada con fecha de hace 15 días y reiniciar la API cerca de esa hora, o probar el servicio con `npm test -- estados-actividades`.
+
 ## CU10 Crear actividad
 
 La implementación incluye API, web y mobile. Para seleccionar origen y destino, configurar

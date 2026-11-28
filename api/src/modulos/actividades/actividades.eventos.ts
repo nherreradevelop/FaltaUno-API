@@ -14,9 +14,18 @@ export interface ParticipanteUnido {
   cantidadInvitados: number;
 }
 
+/** CU41 paso 7 y CU32 A1: la tarea programada archivó una actividad. Se emite después del commit. */
+export interface ActividadArchivada {
+  actividadId: string;
+  nombre: string;
+  /** Usuarios registrados que participan, organizador incluido: a quiénes se avisa. */
+  participantes: string[];
+}
+
 /** Eventos de dominio del módulo de actividades. Los observadores se conectan en suscripciones.ts. */
 export interface EventosDeActividades {
   participanteUnido: Observable<ParticipanteUnido>;
+  actividadArchivada: Observable<ActividadArchivada>;
 }
 
 export function crearEventosDeActividades(logger: Pick<Logger, 'error'>): EventosDeActividades {
@@ -31,6 +40,13 @@ export function crearEventosDeActividades(logger: Pick<Logger, 'error'>): Evento
           usuarioId: evento.usuarioId,
         },
         'Falló un observador de participanteUnido',
+      ),
+    ),
+    // Un observador que falla no revierte el archivado (CU41 ER2): solo se registra
+    actividadArchivada: new Observable<ActividadArchivada>((error, evento) =>
+      logger.error(
+        { evento: 'observador_actividad_archivada_fallido', err: error, actividadId: evento.actividadId },
+        'Falló un observador de actividadArchivada',
       ),
     ),
   };

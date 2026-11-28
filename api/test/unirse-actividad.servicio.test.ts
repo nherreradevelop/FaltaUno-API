@@ -8,7 +8,6 @@ import { LUGAR_ACTIVIDAD } from './actividades.fixtures';
 import { ACTIVIDAD_ID, crearActividad, ORGANIZADORA } from './dobles-actividades';
 
 const USUARIO = 'usuario-que-se-une';
-const ANTES_DEL_INICIO = new Date('2026-11-06T10:30:00.000Z');
 
 function datos(cambios: Record<string, unknown> = {}) {
   return esquemaUnirseActividad.parse({ tieneVehiculo: false, lugaresVehiculo: null, invitados: [], ...cambios });
@@ -54,7 +53,6 @@ function preparar(escenario: Escenario = {}) {
     puntos: { resolver: jest.fn().mockImplementation(async (punto) => ({ ...LUGAR_ACTIVIDAD, ...punto })) },
     eventos,
     logger,
-    ahora: () => ANTES_DEL_INICIO,
   };
   return {
     servicio: new UnirseActividadServicio(dependencias),
@@ -140,16 +138,26 @@ describe('CU11 – Unirse a una actividad (servicio)', () => {
     expect(eventosRecibidos).toEqual([]);
   });
 
-  it.each<EstadoActividad>(['iniciada', 'archivada'])(
-    'E2: actividad %s → 409 ACTIVIDAD_NO_ADMITE_INCORPORACIONES',
-    async (estado) => {
-      const { servicio, registradas } = preparar({ estado });
-      expect(await codigoDeError(servicio.unirse(USUARIO, ACTIVIDAD_ID, datos()))).toBe(
-        '409 ACTIVIDAD_NO_ADMITE_INCORPORACIONES',
-      );
-      expect(registradas).toEqual([]);
-    },
-  );
+  it('E2 (V3): actividad archivada → 409 ACTIVIDAD_NO_ADMITE_INCORPORACIONES', async () => {
+    const { servicio, registradas } = preparar({ estado: 'archivada' });
+    expect(await codigoDeError(servicio.unirse(USUARIO, ACTIVIDAD_ID, datos()))).toBe('409 ACTIVIDAD_NO_ADMITE_INCORPORACIONES');
+    expect(registradas).toEqual([]);
+  });
+
+  it('RN4 (V3): con la actividad Iniciada y cupo libre, se une igual y avisa al organizador', async () => {
+    const { servicio, registradas, eventosRecibidos } = preparar({ estado: 'iniciada', cupoMaximo: 6, cuposOcupados: 3 });
+    const resultado = await servicio.unirse(USUARIO, ACTIVIDAD_ID, datos());
+    expect(registradas).toHaveLength(1);
+    expect(resultado.cuposLibres).toBe(2);
+    await terminarObservadores();
+    expect(eventosRecibidos).toHaveLength(1);
+  });
+
+  it('E1 (V3): Iniciada sin cupos libres → 409 ACTIVIDAD_COMPLETA', async () => {
+    const { servicio, registradas } = preparar({ estado: 'iniciada', cupoMaximo: 4, cuposOcupados: 4 });
+    expect(await codigoDeError(servicio.unirse(USUARIO, ACTIVIDAD_ID, datos()))).toBe('409 ACTIVIDAD_COMPLETA');
+    expect(registradas).toEqual([]);
+  });
 
   it('E3: actividad cancelada → 409 ACTIVIDAD_CANCELADA', async () => {
     const { servicio, registradas } = preparar({ estado: 'cancelada' });

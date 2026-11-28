@@ -321,7 +321,7 @@ export const operacionUnirseActividad = {
     409: {
       ...error,
       description:
-        'E1 ACTIVIDAD_COMPLETA, E2 ACTIVIDAD_NO_ADMITE_INCORPORACIONES, E3 ACTIVIDAD_CANCELADA, RN2 YA_PARTICIPA, RN9 LUGARES_INSUFICIENTES.',
+        'E1 ACTIVIDAD_COMPLETA, E2 ACTIVIDAD_NO_ADMITE_INCORPORACIONES (archivada; V3: se puede unir en Programada o Iniciada), E3 ACTIVIDAD_CANCELADA, RN2 YA_PARTICIPA, RN9 LUGARES_INSUFICIENTES.',
     },
     429: error,
     500: { ...error, description: 'ER1: no se pudo registrar la incorporación (ERROR_INTERNO).' },

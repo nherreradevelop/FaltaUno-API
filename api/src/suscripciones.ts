@@ -8,6 +8,7 @@ import type { EventoGasto } from './modulos/gastos/gastos.eventos';
 import type { GastosNotificacionesObservador } from './modulos/gastos/gastos-notificaciones.observador';
 import type { EventoPago } from './modulos/pagos/pagos.eventos';
 import type { FinanzasTiempoRealObservador } from './modulos/gastos/finanzas-tiempo-real.observador';
+import { crearAvisoDeArchivado, type NotificadorDeArchivado } from './modulos/estados-actividades/aviso-de-archivado';
 
 /** Lo que necesitan los observadores. index.ts le pasa el contexto completo. */
 interface DependenciasSuscripciones {
@@ -15,7 +16,7 @@ interface DependenciasSuscripciones {
   logger: Pick<Logger, 'info' | 'warn' | 'error'>;
   actividades: Pick<ActividadesRepositorio, 'buscarDatosDelAviso'>;
   /** CU40: NotificacionesServicio. null mientras las notificaciones no estén disponibles. */
-  notificador: Notificador | null;
+  notificador: (Notificador & NotificadorDeArchivado) | null;
 }
 
 /**
@@ -34,6 +35,8 @@ export function conectarSuscripciones(contexto: DependenciasSuscripciones): () =
     // CU11 FP paso 9, RN13, RN14 y ER3: avisa al organizador por el CU40
     const avisoAlOrganizador = crearAvisoAlOrganizador({ actividades, notificador, logger });
     desuscripciones.push(eventosActividades.participanteUnido.suscribir(avisoAlOrganizador));
+    // CU41 paso 7 y CU32 A1: avisa a los participantes que la actividad se archivó y que pueden valorarse
+    desuscripciones.push(eventosActividades.actividadArchivada.suscribir(crearAvisoDeArchivado({ notificador, logger })));
   }
 
   return () => desuscripciones.forEach((desuscribir) => desuscribir());
