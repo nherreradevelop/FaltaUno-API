@@ -45,7 +45,7 @@ export class EstadosActividadesServicio {
       this.dependencias.enTransaccion(async (repositorio) => {
         const seInicio = await repositorio.iniciar(actividadId, ahora);
         // Paso 4: gastos, pagos y valoraciones se habilitan solos con el estado Iniciada (CU23, CU21);
-        // las invitaciones siguen vigentes y se puede seguir uniendo (CU11 V3, CU17, CU18).
+        // las invitaciones pendientes siguen vigentes (CU17, CU18).
         // Pendiente: CU35 RN7 – eliminar la lista de espera y notificar a los anotados, en esta misma transacción
         // Pendiente: CU15 RN11 – dejar de pedir el pronóstico a n8n (hoy todavía no se pide)
         return seInicio;

@@ -274,8 +274,6 @@ La API corre dos tareas programadas desde que arranca (`api/src/modulos/estados-
 - Texto del aviso: `"<actividad>" fue archivada. Ya podés valorar a los demás participantes.` (tipo `actividadArchivada`).
 - Pendientes, porque esos casos de uso todavía no existen: lista de espera (CU35), pronóstico de n8n (CU15) y chat en solo lectura (CU16).
 
-Con este cambio también se puede **unir a una actividad Iniciada** que tenga lugar (CU11 V3); solo las Archivadas responden `ACTIVIDAD_NO_ADMITE_INCORPORACIONES`.
-
 **Probar en local:** al levantar la API, las actividades de prueba con fecha pasada que estaban Programadas pasan a Iniciada en el primer minuto. Para probar el archivado sin esperar a las 23:55, se puede poner una actividad Iniciada con fecha de hace 15 días y reiniciar la API cerca de esa hora, o probar el servicio con `npm test -- estados-actividades`.
 
 ## CU10 Crear actividad

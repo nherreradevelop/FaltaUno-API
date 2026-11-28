@@ -17,6 +17,7 @@ export interface DependenciasUnirseActividad {
   puntos: ResolvedorPuntos;
   eventos: Pick<EventosDeActividades, 'participanteUnido'>;
   logger: Pick<Logger, 'error'>;
+  ahora?: () => Date;
 }
 
 /** Código y mensaje al usuario de cada motivo de rechazo (CU11 paso 4). */
@@ -70,7 +71,7 @@ export class UnirseActividadServicio {
         }
         const { actividad, yaParticipa } = encontrada;
 
-        const motivo = actividad.motivoSinIncorporacion(lugaresPedidos, yaParticipa);
+        const motivo = actividad.motivoSinIncorporacion(lugaresPedidos, yaParticipa, this.ahora());
         if (motivo !== null) {
           // Pendiente: CU35 – si está completa, ofrecer anotarse en la lista de espera (RN12)
           throw errorSinIncorporacion(motivo, actividad.cuposLibres());
@@ -115,6 +116,10 @@ export class UnirseActividadServicio {
       return this.dependencias.mapas.resolver(datos.puntoPartidaPlaceId);
     }
     return null;
+  }
+
+  private ahora(): Date {
+    return this.dependencias.ahora?.() ?? new Date();
   }
 }
 

@@ -61,7 +61,8 @@ const TODOS_LOS_ESTADOS: EstadoActividad[] = ['programada', 'iniciada', 'archiva
 const REGLAS_DE_OPCIONES: Record<OpcionDeActividad, ReglaDeOpcion> = {
   verParticipantes: { roles: TODOS_LOS_ROLES, estados: TODOS_LOS_ESTADOS }, // A1
   verMapa: { roles: TODOS_LOS_ROLES, estados: TODOS_LOS_ESTADOS }, // A2
-  unirse: { roles: ['ninguno'], estados: ['programada', 'iniciada'] }, // CU11 RN4 (V3: también Iniciada)
+  // Pendiente: CU18 – con la actividad Iniciada solo se podrá unir quien acepte una invitación, no navegando a ella
+  unirse: { roles: ['ninguno'], estados: ['programada'] }, // CU11
   abandonar: { roles: ['participante'], estados: ['programada'] }, // CU12: el organizador no abandona
   verChat: { roles: QUIENES_FORMAN_PARTE, estados: ['programada', 'iniciada', 'archivada'] }, // CU16, RN5
   verGastos: { roles: QUIENES_FORMAN_PARTE, estados: ['iniciada', 'archivada'] }, // CU34, RN5
@@ -79,7 +80,7 @@ const REGLAS_DE_OPCIONES: Record<OpcionDeActividad, ReglaDeOpcion> = {
 /** CU11 paso 4: por qué un usuario no puede unirse. Cada motivo corresponde a un flujo de la ficha. */
 export type MotivoSinIncorporacion =
   | 'cancelada' // E3
-  | 'yaNoAdmite' // E2 (V3): archivada
+  | 'yaNoAdmite' // E2: iniciada, archivada o con la hora de inicio ya cumplida
   | 'yaParticipa' // RN2 (incluye al organizador, RN6)
   | 'completa' // E1
   | 'faltanLugaresParaInvitados'; // RN7/RN9: hay lugar, pero no para el usuario y todos sus invitados
@@ -91,9 +92,6 @@ export type MotivoSinIncorporacion =
 export function admiteValoraciones(estado: EstadoActividad): boolean {
   return REGLAS_DE_OPCIONES.valorar.estados.includes(estado);
 }
-
-/** CU11 RN4 (V3): estados en los que se puede unir a una actividad. */
-const ESTADOS_QUE_ADMITEN_INCORPORACIONES: EstadoActividad[] = ['programada', 'iniciada'];
 
 /** Glosario, Estado Iniciada: dura 14 días desde el inicio; ese es el plazo para registrar gastos y pagos. */
 const DIAS_PARA_REGISTRAR_GASTOS = 14;
@@ -132,27 +130,28 @@ export class Actividad {
     return this.estado === 'programada' && this.cuposLibres() === 0;
   }
 
-  /** CU11 RN3 y RN4 (V3): admite incorporaciones una actividad Programada o Iniciada con cupo libre. */
+  /** CU09 RN3 y glosario: solo una actividad Programada con cupo libre admite nuevas incorporaciones. */
   admiteIncorporaciones(): boolean {
-    return ESTADOS_QUE_ADMITEN_INCORPORACIONES.includes(this.estado) && this.cuposLibres() > 0;
+    return this.estado === 'programada' && !this.estaCompleta();
   }
 
   /**
    * CU11 paso 4: verifica si el usuario puede unirse ocupando `lugaresPedidos` (él más sus invitados, RN5).
    * Devuelve el motivo del rechazo, o null si puede unirse.
-   * V3: también se puede unir con la actividad Iniciada (CU11 RN4); E2 queda solo para Archivada.
+   * E2 también contempla la hora: ningún proceso pasa todavía la actividad a Iniciada cuando llega su inicio.
    */
-  motivoSinIncorporacion(lugaresPedidos: number, yaParticipa: boolean): MotivoSinIncorporacion | null {
+  motivoSinIncorporacion(lugaresPedidos: number, yaParticipa: boolean, ahora: Date): MotivoSinIncorporacion | null {
     if (this.estado === 'cancelada') {
       return 'cancelada';
     }
-    if (!ESTADOS_QUE_ADMITEN_INCORPORACIONES.includes(this.estado)) {
+    const yaEmpezo = this.fechaHoraInicio <= ahora;
+    if (this.estado !== 'programada' || yaEmpezo) {
       return 'yaNoAdmite';
     }
     if (yaParticipa) {
       return 'yaParticipa';
     }
-    if (this.cuposLibres() === 0) {
+    if (this.estaCompleta()) {
       return 'completa';
     }
     if (lugaresPedidos > this.cuposLibres()) {
