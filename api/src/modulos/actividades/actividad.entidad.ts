@@ -61,6 +61,7 @@ const TODOS_LOS_ESTADOS: EstadoActividad[] = ['programada', 'iniciada', 'archiva
 const REGLAS_DE_OPCIONES: Record<OpcionDeActividad, ReglaDeOpcion> = {
   verParticipantes: { roles: TODOS_LOS_ROLES, estados: TODOS_LOS_ESTADOS }, // A1
   verMapa: { roles: TODOS_LOS_ROLES, estados: TODOS_LOS_ESTADOS }, // A2
+  // Pendiente: CU18 – con la actividad Iniciada solo se podrá unir quien acepte una invitación, no navegando a ella
   unirse: { roles: ['ninguno'], estados: ['programada'] }, // CU11
   abandonar: { roles: ['participante'], estados: ['programada'] }, // CU12: el organizador no abandona
   verChat: { roles: QUIENES_FORMAN_PARTE, estados: ['programada', 'iniciada', 'archivada'] }, // CU16, RN5

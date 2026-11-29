@@ -72,4 +72,15 @@ describe('CU11 – suscripciones', () => {
     await terminarObservadores();
     expect(notificador.notificar).toHaveBeenCalledWith('o', expect.objectContaining({ tipo: 'participanteUnido' }));
   });
+
+  it('CU41 paso 7: con el notificador del CU40, actividadArchivada avisa a cada participante', async () => {
+    const notificador = { notificar: jest.fn().mockResolvedValue(undefined) };
+    const { eventosActividades } = preparar(notificador);
+
+    eventosActividades.actividadArchivada.notificar({ actividadId: 'a', nombre: 'Vóley', participantes: ['o', 'u'] });
+    await terminarObservadores();
+    await terminarObservadores();
+    expect(notificador.notificar).toHaveBeenCalledWith('o', expect.objectContaining({ tipo: 'actividadArchivada' }));
+    expect(notificador.notificar).toHaveBeenCalledWith('u', expect.objectContaining({ tipo: 'actividadArchivada' }));
+  });
 });

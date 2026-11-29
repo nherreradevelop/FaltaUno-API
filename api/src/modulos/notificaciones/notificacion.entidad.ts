@@ -13,7 +13,7 @@ export const TIPOS_NOTIFICACION = [
   'participanteAbandono', // Pendiente: CU12 – Abandonar una actividad (aviso al organizador)
   'actividadCancelada', // Pendiente: CU13 – Cancelar una actividad
   'actividadEditada', // Pendiente: CU29 – Editar una actividad
-  'actividadArchivada', // Pendiente: CU32 – Archivar actividad
+  'actividadArchivada', // CU41 paso 7 y CU32 A1 – archivado automático; Pendiente: CU32 – archivado manual
   'participanteRemovido', // Pendiente: CU31 – Remover a un participante
   'valoracionPendiente', // Pendiente: CU21 – Valorar participantes
   'sugerenciaParticipantes', // Pendiente: CU36 – Falta Uno
