@@ -1,6 +1,6 @@
 import { ActividadesServicio } from '../src/modulos/actividades/actividades.servicio';
 import { esquemaPaginaIniciadas } from '../src/modulos/actividades/actividades.dto';
-import { DetallesDeActividadEnMemoria } from './dobles-actividades';
+import { DetallesDeActividadEnMemoria, SIN_INICIO_A_DEMANDA } from './dobles-actividades';
 
 describe('CU42 – Actividades iniciadas', () => {
   it.each([true, false])(
@@ -8,7 +8,7 @@ describe('CU42 – Actividades iniciadas', () => {
     async (hayIniciadasHoy) => {
       const repositorio = new DetallesDeActividadEnMemoria();
       const consulta = jest.spyOn(repositorio, 'tieneIniciadasHoy').mockResolvedValue(hayIniciadasHoy);
-      const servicio = new ActividadesServicio({ actividades: repositorio });
+      const servicio = new ActividadesServicio({ estados: SIN_INICIO_A_DEMANDA, actividades: repositorio });
       await expect(
         servicio.buscar(
           'usuario-de-sesion',
@@ -30,7 +30,7 @@ describe('CU42 – Actividades iniciadas', () => {
   it('A4: las otras dos secciones no repiten la consulta del banner', async () => {
     const repositorio = new DetallesDeActividadEnMemoria();
     const consulta = jest.spyOn(repositorio, 'tieneIniciadasHoy');
-    const servicio = new ActividadesServicio({ actividades: repositorio });
+    const servicio = new ActividadesServicio({ estados: SIN_INICIO_A_DEMANDA, actividades: repositorio });
     for (const grupo of ['gestionando', 'unido'] as const) {
       const resultado = await servicio.buscar('usuario', { grupo, deportes: [], departamentos: [], niveles: [], franjas: [] }, 1);
       expect(resultado).not.toHaveProperty('hayIniciadasHoy');
@@ -50,7 +50,7 @@ describe('CU42 – Actividades iniciadas', () => {
     const consulta = jest
       .spyOn(repositorio, 'buscarIniciadasDeParticipante')
       .mockResolvedValue({ actividades: [actividad], hayMas: true });
-    return { servicio: new ActividadesServicio({ actividades: repositorio }), consulta };
+    return { servicio: new ActividadesServicio({ estados: SIN_INICIO_A_DEMANDA, actividades: repositorio }), consulta };
   }
 
   it('FP: usa la identidad autenticada, páginas de diez y el plazo del detalle', async () => {
