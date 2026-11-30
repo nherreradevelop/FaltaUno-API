@@ -22,6 +22,9 @@ import { Deporte } from '../src/modulos/deportes/deporte.entidad';
 export const ACTIVIDAD_ID = '11111111-1111-4111-8111-111111111111';
 export const ORGANIZADORA = 'usuario-organizadora';
 
+/** CU41 a demanda que nunca cambia nada: para las pruebas que no miran el paso a Iniciada al consultar. */
+export const SIN_INICIO_A_DEMANDA = { iniciarSiCorresponde: async () => false };
+
 interface DatosDeActividad {
   id: string;
   /** null: la actividad no tiene punto de partida (CU10). */

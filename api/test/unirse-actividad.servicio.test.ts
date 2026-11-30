@@ -21,6 +21,7 @@ interface Escenario {
   yaParticipa?: boolean;
   existe?: boolean;
   falla?: Error;
+  ahora?: Date;
 }
 
 /** Doble en memoria de la transacción: guarda lo que se registró y deja ver si se confirmó. */
@@ -54,7 +55,8 @@ function preparar(escenario: Escenario = {}) {
     puntos: { resolver: jest.fn().mockImplementation(async (punto) => ({ ...LUGAR_ACTIVIDAD, ...punto })) },
     eventos,
     logger,
-    ahora: () => ANTES_DEL_INICIO,
+    estados: { iniciarSiCorresponde: jest.fn(async () => true) },
+    ahora: () => escenario.ahora ?? ANTES_DEL_INICIO,
   };
   return {
     servicio: new UnirseActividadServicio(dependencias),
@@ -150,6 +152,23 @@ describe('CU11 – Unirse a una actividad (servicio)', () => {
       expect(registradas).toEqual([]);
     },
   );
+
+  it('E2 + CU41: si ya empezó pero sigue Programada, rechaza y la pasa a Iniciada sin esperar a la tarea', async () => {
+    const { servicio, registradas, dependencias } = preparar({ ahora: new Date('2026-11-07T11:00:00.000Z') });
+    expect(await codigoDeError(servicio.unirse(USUARIO, ACTIVIDAD_ID, datos()))).toBe('409 ACTIVIDAD_NO_ADMITE_INCORPORACIONES');
+    expect(registradas).toEqual([]);
+    expect(dependencias.estados.iniciarSiCorresponde).toHaveBeenCalledWith(ACTIVIDAD_ID);
+  });
+
+  it('CU41: al unirse bien o con otro rechazo no intenta cambiar el estado', async () => {
+    const unida = preparar();
+    await unida.servicio.unirse(USUARIO, ACTIVIDAD_ID, datos());
+    expect(unida.dependencias.estados.iniciarSiCorresponde).not.toHaveBeenCalled();
+
+    const completa = preparar({ cupoMaximo: 4, cuposOcupados: 4 });
+    await codigoDeError(completa.servicio.unirse(USUARIO, ACTIVIDAD_ID, datos()));
+    expect(completa.dependencias.estados.iniciarSiCorresponde).not.toHaveBeenCalled();
+  });
 
   it('E3: actividad cancelada → 409 ACTIVIDAD_CANCELADA', async () => {
     const { servicio, registradas } = preparar({ estado: 'cancelada' });
