@@ -22,3 +22,7 @@ desktop.ini
 # Archivos de Visual Studio (cachés, índices y estado de la ventana)
 .vs/
 *.code-workspace
+
+# n8n: credenciales exportadas (nunca al repo)
+n8n/**/*creds*.json
+n8n/**/*credentials*.json

@@ -98,9 +98,16 @@ services:
     image: docker.n8n.io/n8nio/n8n:2.45.3 # versión fija: todo el equipo usa la misma
     container_name: faltauno-n8n
     restart: unless-stopped
+    # Base compartida del equipo (schema n8n de Supabase): datos en n8n/.env (ver n8n/README.md).
+    # Sin ese archivo, n8n usa su base local del volumen n8n_data.
+    env_file:
+      - path: ./n8n/.env
+        required: false
     environment:
       GENERIC_TIMEZONE: America/Montevideo
       TZ: America/Montevideo
+      # Detrás del túnel de Cloudflare hay un proxy: toma bien la IP real
+      N8N_PROXY_HOPS: '1'
     ports:
       - '5678:5678'
     volumes:
