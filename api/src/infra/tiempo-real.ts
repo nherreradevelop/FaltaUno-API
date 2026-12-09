@@ -68,4 +68,9 @@ export class TiempoReal implements AvisadorEnVivo {
   emitirAUsuario(usuarioId: string, evento: string, datos: unknown): void {
     this.io.to(salaDeUsuario(usuarioId)).emit(evento, datos);
   }
+
+  /** Los sockets conectados ya pasaron la autenticación; solo se envía una invalidación sin datos privados. */
+  emitirATodos(evento: string, datos: unknown): void {
+    this.io.emit(evento, datos);
+  }
 }

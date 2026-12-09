@@ -20,11 +20,29 @@ Los filtros se almacenan junto con la sesión existente: `localStorage` en web y
 
 Cada actividad del listado incluye `tieneVehiculo` y `requiereVehiculo`, leídos respectivamente de `organizador_tiene_vehiculo` y `requiere_vehiculo`. Los clientes validan ambos booleanos antes de mostrar las tarjetas. No requiere migración ni consultas adicionales por actividad.
 
-Flujo de API: `ActividadesControlador.buscar` → `ActividadesServicio.buscar` → `ActividadesRepositorio.buscarDisponibles` → `agregarFiltros`. Las condiciones de relación se resuelven en SQL con `EXISTS`, usando los índices existentes; no se consulta por cada tarjeta y no se agregan migraciones. Es una consulta directa, sin eventos nuevos ni observadores de dominio.
+Flujo de API: `ActividadesControlador.buscar` → `ActividadesServicio.buscar` → `ActividadesRepositorio.buscarDisponibles` → `agregarFiltros`. Las condiciones de relación se resuelven en SQL con `EXISTS`, usando los índices existentes; no se consulta por cada tarjeta y no se agregan migraciones. La búsqueda sigue siendo una consulta directa; el evento de creación descrito abajo solicita su actualización.
 
 En ambos clientes, `useFiltrosDeSesion` restaura/inicializa la selección; `almacenSesion` la persiste y la elimina junto con la sesión; `useActividadesPorGrupo` consulta cada sección. En web se conserva la aplicación automática de filtros válidos después de 350 ms; en mobile se aplican desde el panel. Mobile usa una sola `SectionList` y refresca las secciones al volver al dashboard, conservando los filtros.
 
 En el formulario de creación, «Traslado» aparece antes de «Recorrido» para decidir si hay vehículo antes de elegir origen y destino. Los textos visibles, botones y mensajes de validación usan «Participantes externos»; los nombres internos del contrato se conservan.
+
+## Actualización de Explorar al crear una actividad (8/12/2026)
+
+Al confirmar una creación nueva, `CrearActividadServicio.crear` emite `actividadCreada` **después del commit**. Recuperar el resultado de una clave idempotente, incluso después del bloqueo por un envío concurrente, no repite el evento. Un fallo de escritura o de commit no emite nada; una falla del observador se registra sin deshacer la creación.
+
+`conectarActualizacionesDeActividades`, en `api/src/suscripciones.ts`, conecta ese evento con `TiempoReal.emitirATodos`. El aviso Socket.IO `actividades:actualizadas` contiene únicamente `{ actividadId }` y llega a las conexiones autenticadas. No crea una notificación CU40, no transporta datos de la actividad y no necesita consultas SQL ni migraciones.
+
+Web y mobile reutilizan el socket de `ProveedorNotificaciones`. `actualizacionesActividades.ts` valida el aviso y usa la misma clase `Observable` para avisar a los listados de esa sesión. Agrupa avisos cercanos en 100 ms y cancela los listeners y temporizadores al desmontar. Conectar/reconectar o volver a primer plano también solicita una actualización, para recuperar altas ocurridas sin conexión.
+
+`useActividadesPorGrupo` refresca las páginas cargadas de cada sección con sus filtros, ubicación y sesión actuales. Conserva las tarjetas durante la consulta, reemplaza los resultados y descarta respuestas anteriores cuando cambia la búsqueda. Se mantiene la clasificación existente: el creador la ve en «organizando»; otro usuario puede verla en «podrían interesarte» según filtros, fecha, estado y cupo.
+
+Para depurar, seguir: `CrearActividadServicio.crear` (tras la transacción) → suscripción en `conectarActualizacionesDeActividades` → `TiempoReal.emitirATodos` → `recibir` en `actualizacionesActividades.ts` del cliente → efecto de consulta en `useActividadesPorGrupo` → búsqueda de API indicada arriba.
+
+Prueba manual entre dos cuentas: mantener Explorar abierto con B, crear con A una actividad futura que cumpla los filtros de B y tenga cupo, y comprobar que aparece sin navegar ni recargar. Repetir con filtros que la excluyan y comprobar que no aparece; luego desconectar B, crear otra con A y reconectar B. Para probar este cambio en el entorno publicado se necesita actualizar API y web y actualizar el código de mobile (recompilar el APK si se usa una release).
+
+Validación local del cambio: las 353 pruebas habilitadas de API pasaron, incluidas las nuevas comprobaciones de emisión después del commit, fallo de commit, idempotencia, aislamiento de fallos y desuscripción. Las suites de web y mobile y los chequeos de tipos y lint de los archivos cambiados pasaron. Se verificó además el recorrido de creación → evento → Socket.IO real → observadores de web y mobile, con dos sesiones, rechazo de un token inválido y reintento sin duplicación; la persistencia y las sesiones de esa prueba fueron dobles en memoria.
+
+La cobertura global de API quedó en 62,69 % de líneas y el comando de cobertura terminó con error por el mínimo de 70 %. Se omitieron 107 pruebas de integración por falta de configuración de las bases locales; Docker Desktop tampoco estaba disponible. No se validó el cambio contra las bases reales ni contra el despliegue publicado.
 
 ## Validación local del 14/11/2026
 
