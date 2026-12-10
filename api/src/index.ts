@@ -6,7 +6,7 @@ import type { Contexto } from './contexto';
 import { logger } from './infra/logger';
 import { crearClienteMongo } from './infra/mongo';
 import { VerificadorGoogle } from './infra/oauth';
-import { crearPoolPostgres, enTransaccion } from './infra/postgres';
+import { crearPoolPostgres } from './infra/postgres';
 import { crearClienteRedis } from './infra/redis';
 import { TiempoReal } from './infra/tiempo-real';
 import { crearEventosDeActividades } from './modulos/actividades/actividades.eventos';
@@ -17,13 +17,17 @@ import { DIAS_DE_RETENCION, NotificacionesServicio } from './modulos/notificacio
 import { Observable } from './comun/observable';
 import type { EventoGasto } from './modulos/gastos/gastos.eventos';
 import { AuditoriaObservador } from './modulos/auditoria/auditoria.observador';
-import { conectarSuscripciones, conectarSuscripcionesDeGastos, conectarActualizacionesFinancieras } from './suscripciones';
+import {
+  conectarSuscripciones,
+  conectarSuscripcionesDeGastos,
+  conectarActualizacionesFinancieras,
+  conectarActualizacionesDeActividades,
+} from './suscripciones';
 import { GastosNotificacionesObservador } from './modulos/gastos/gastos-notificaciones.observador';
 import type { EventoPago } from './modulos/pagos/pagos.eventos';
 import { FinanzasTiempoRealObservador } from './modulos/gastos/finanzas-tiempo-real.observador';
 import { FinanzasTiempoRealRepositorio } from './modulos/gastos/finanzas-tiempo-real.repositorio';
-import { EstadosActividadesRepositorio } from './modulos/estados-actividades/estados-actividades.repositorio';
-import { EstadosActividadesServicio } from './modulos/estados-actividades/estados-actividades.servicio';
+import { crearEstadosActividadesServicio } from './modulos/estados-actividades/crear-estados-actividades';
 import { iniciarTareasDeEstado } from './modulos/estados-actividades/estados-actividades.tareas';
 
 /** Arranque: lee la configuración, abre las conexiones, arma el contexto, conecta las suscripciones y levanta el servidor. */
@@ -87,6 +91,10 @@ function iniciar(): void {
     notificaciones,
     eventosActividades: crearEventosDeActividades(logger),
   };
+  const desconectarActividades = conectarActualizacionesDeActividades(contexto.eventosActividades, tiempoReal);
+  servidor.once('close', desconectarActividades);
+  process.once('SIGTERM', desconectarActividades);
+  process.once('SIGINT', desconectarActividades);
   // Las suscripciones viven lo mismo que el proceso: no hace falta desuscribirlas al apagar
   conectarSuscripciones({
     eventosActividades: contexto.eventosActividades,
@@ -98,12 +106,7 @@ function iniciar(): void {
 
   // CU41: tareas programadas de inicio (cada 10 minutos) y archivado (23:55) de actividades.
   // Van después de conectar las suscripciones, para que el aviso de archivado ya esté escuchando.
-  const estadosActividades = new EstadosActividadesServicio({
-    repositorio: new EstadosActividadesRepositorio(db),
-    enTransaccion: (operacion) => enTransaccion(db, (cliente) => operacion(new EstadosActividadesRepositorio(cliente))),
-    eventos: contexto.eventosActividades,
-    logger,
-  });
+  const estadosActividades = crearEstadosActividadesServicio(db, contexto.eventosActividades, logger);
   const detenerTareasDeEstado = iniciarTareasDeEstado(estadosActividades, logger);
   servidor.once('close', detenerTareasDeEstado);
   process.once('SIGTERM', detenerTareasDeEstado);

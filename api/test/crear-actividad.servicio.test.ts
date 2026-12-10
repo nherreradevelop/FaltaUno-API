@@ -9,6 +9,7 @@ import {
   USUARIO_ACTIVIDAD,
 } from './actividades.fixtures';
 import { DESTINO_PROVISIONAL_ID } from '../src/modulos/actividades/destino-provisional';
+import { crearEventosDeActividades } from '../src/modulos/actividades/actividades.eventos';
 
 function preparar() {
   const repo = new ActividadesRepositorio({ query: jest.fn() });
@@ -18,6 +19,7 @@ function preparar() {
   jest.spyOn(repo, 'bloquearAlta').mockResolvedValue();
   jest.spyOn(repo, 'crear').mockResolvedValue();
   const dependencias: DependenciasCrearActividad = {
+    eventos: crearEventosDeActividades({ error: jest.fn() }),
     repositorio: repo,
     transaccion: async (operacion) => operacion(repo),
     mapas: {
@@ -152,19 +154,23 @@ describe('CU10 servicio', () => {
   });
   it('RNF-10: recupera un alta ya confirmada sin repetir Google ni validar nuevamente la fecha', async () => {
     const { servicio, repo, dependencias } = preparar();
+    const emitir = jest.spyOn(dependencias.eventos.actividadCreada, 'notificar');
     const respuesta = aActividadCreada('actividad-1', datosActividad());
     jest.mocked(repo.buscarCreada).mockResolvedValue(respuesta);
     expect(
       await servicio.crear(USUARIO_ACTIVIDAD, 'clave', datosActividad({ fechaHoraInicio: '2020-01-01T00:00:00Z' }), 'token'),
     ).toEqual(respuesta);
     expect(dependencias.mapas.resolver).not.toHaveBeenCalled();
+    expect(emitir).not.toHaveBeenCalled();
   });
   it('RNF-10: el segundo envío concurrente encuentra el resultado después del bloqueo', async () => {
-    const { servicio, repo } = preparar();
+    const { servicio, repo, dependencias } = preparar();
+    const emitir = jest.spyOn(dependencias.eventos.actividadCreada, 'notificar');
     const respuesta = aActividadCreada('actividad-1', datosActividad());
     jest.mocked(repo.buscarCreada).mockResolvedValueOnce(null).mockResolvedValueOnce(respuesta);
     expect(await servicio.crear(USUARIO_ACTIVIDAD, 'clave', datosActividad(), 'token')).toEqual(respuesta);
     expect(repo.crear).not.toHaveBeenCalled();
+    expect(emitir).not.toHaveBeenCalled();
   });
   it('E1: rechaza un deporte inactivo sin escritura', async () => {
     const { servicio, repo } = preparar();
@@ -189,8 +195,62 @@ describe('CU10 servicio', () => {
     ).toMatchObject({ costoEstimadoCentavos: null, costoPorPersonaCentavos: null });
   });
   it('ER1/ER2: propaga el fallo de persistencia sin informar éxito', async () => {
-    const { servicio, repo } = preparar();
+    const { servicio, repo, dependencias } = preparar();
+    const emitir = jest.spyOn(dependencias.eventos.actividadCreada, 'notificar');
     jest.mocked(repo.crear).mockRejectedValue(new Error('Fallo SQL'));
     await expect(servicio.crear(USUARIO_ACTIVIDAD, 'clave', datosActividad(), 'token')).rejects.toThrow('Fallo SQL');
+    expect(emitir).not.toHaveBeenCalled();
+  });
+
+  it('FP: avisa a Explorar una sola vez y después de confirmar la transacción', async () => {
+    const { servicio, repo, dependencias } = preparar();
+    const emitir = jest.spyOn(dependencias.eventos.actividadCreada, 'notificar');
+    const recibir = jest.fn();
+    dependencias.eventos.actividadCreada.suscribir(recibir);
+    let confirmar!: () => void;
+    const escribio = new Promise<void>((resolve) => {
+      dependencias.transaccion = async (operacion) => {
+        const resultado = await operacion(repo);
+        resolve();
+        await new Promise<void>((commit) => {
+          confirmar = commit;
+        });
+        return resultado;
+      };
+    });
+    const creando = servicio.crear(USUARIO_ACTIVIDAD, 'clave', datosActividad(), 'token');
+    await escribio;
+    expect(emitir).not.toHaveBeenCalled();
+    confirmar();
+    await creando;
+    await new Promise(setImmediate);
+    expect(emitir).toHaveBeenCalledTimes(1);
+    expect(recibir).toHaveBeenCalledWith({ actividadId: 'actividad-1' });
+  });
+
+  it('ER1/ER2: si falla el commit no avisa aunque se haya ejecutado la escritura', async () => {
+    const { servicio, repo, dependencias } = preparar();
+    const emitir = jest.spyOn(dependencias.eventos.actividadCreada, 'notificar');
+    dependencias.transaccion = async (operacion) => {
+      await operacion(repo);
+      throw new Error('Fallo al confirmar');
+    };
+    await expect(servicio.crear(USUARIO_ACTIVIDAD, 'clave', datosActividad(), 'token')).rejects.toThrow('Fallo al confirmar');
+    expect(repo.crear).toHaveBeenCalledTimes(1);
+    expect(emitir).not.toHaveBeenCalled();
+  });
+
+  it('FP: un observador que falla no revierte la creación confirmada', async () => {
+    const { servicio, dependencias } = preparar();
+    const recibir = jest.fn();
+    dependencias.eventos.actividadCreada.suscribir(() => {
+      throw new Error('Canal caído');
+    });
+    dependencias.eventos.actividadCreada.suscribir(recibir);
+    await expect(servicio.crear(USUARIO_ACTIVIDAD, 'clave', datosActividad(), 'token')).resolves.toMatchObject({
+      id: 'actividad-1',
+    });
+    await new Promise(setImmediate);
+    expect(recibir).toHaveBeenCalledTimes(1);
   });
 });

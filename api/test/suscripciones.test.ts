@@ -1,8 +1,23 @@
 import { Observable } from '../src/comun/observable';
 import { crearEventosDeActividades } from '../src/modulos/actividades/actividades.eventos';
-import { conectarSuscripciones } from '../src/suscripciones';
+import { conectarSuscripciones, conectarActualizacionesDeActividades } from '../src/suscripciones';
 
 const terminarObservadores = () => new Promise((resolve) => setImmediate(resolve));
+
+describe('CU10 → CU08 – actualización de Explorar', () => {
+  it('difunde solo el identificador por el canal y elimina la suscripción al cerrar', async () => {
+    const eventos = crearEventosDeActividades({ error: jest.fn() });
+    const emitirATodos = jest.fn();
+    const cerrar = conectarActualizacionesDeActividades(eventos, { emitirATodos });
+    eventos.actividadCreada.notificar({ actividadId: 'actividad-1' });
+    await terminarObservadores();
+    expect(emitirATodos.mock.calls).toEqual([['actividades:actualizadas', { actividadId: 'actividad-1' }]]);
+    cerrar();
+    eventos.actividadCreada.notificar({ actividadId: 'actividad-2' });
+    await terminarObservadores();
+    expect(emitirATodos).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe('Observable (guía, sección 9)', () => {
   it('avisa a cada observador y deja de avisar al que se desuscribió', async () => {

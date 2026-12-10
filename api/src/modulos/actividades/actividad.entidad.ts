@@ -135,10 +135,15 @@ export class Actividad {
     return this.estado === 'programada' && !this.estaCompleta();
   }
 
+  /** CU41 paso 2: una actividad Programada cuya fecha y hora de inicio ya llegó tiene que pasar a Iniciada. */
+  debeIniciarse(ahora: Date): boolean {
+    return this.estado === 'programada' && this.fechaHoraInicio <= ahora;
+  }
+
   /**
    * CU11 paso 4: verifica si el usuario puede unirse ocupando `lugaresPedidos` (él más sus invitados, RN5).
    * Devuelve el motivo del rechazo, o null si puede unirse.
-   * E2 también contempla la hora: ningún proceso pasa todavía la actividad a Iniciada cuando llega su inicio.
+   * E2 también contempla la hora: entre una ejecución y otra del CU41, la actividad puede seguir Programada aunque ya empezó.
    */
   motivoSinIncorporacion(lugaresPedidos: number, yaParticipa: boolean, ahora: Date): MotivoSinIncorporacion | null {
     if (this.estado === 'cancelada') {

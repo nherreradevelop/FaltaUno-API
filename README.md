@@ -268,6 +268,7 @@ La API corre dos tareas programadas desde que arranca (`api/src/modulos/estados-
 | Inicio    | Al arrancar la API y después cada 10 minutos     | Pasa a **Iniciada** las actividades Programadas cuya fecha y hora de inicio ya llegó                                                        |
 | Archivado | Todos los días a las **23:55** (hora de Uruguay) | Pasa a **Archivada** las Iniciadas con 14 días o más desde su inicio, vencen sus invitaciones pendientes y avisa a los participantes (CU40) |
 
+- **Inicio a demanda:** además de la tarea, el paso a Iniciada se aplica en el momento en que alguien abre el detalle de una actividad (`GET /api/actividades/:id`) o intenta unirse (`POST /api/actividades/:id/participantes`) y la actividad ya empezó. Así se ve el estado correcto sin esperar hasta 10 minutos. En una consulta normal no agrega ninguna escritura; si falla, queda en el log (`cu41_inicio_a_demanda_fallido`), se responde con el estado que tenía y la tarea la reintenta. El archivado sigue siendo solo a las 23:55.
 - Cada cambio es un `UPDATE` condicional (`WHERE estado = 'programada'`, etc.): si el organizador la canceló, otra ejecución ya la procesó u otra API apunta a la misma base, no se aplica dos veces ni se repiten las notificaciones.
 - Cada actividad va en su propia transacción: si una falla, queda en el log (`cu41_inicio_actividad_fallida` / `cu41_archivado_actividad_fallida`) y se reintenta en la próxima ejecución.
 - Cada ejecución deja su resultado en el log: `cu41_inicio_ejecutada`, `cu41_archivado_ejecutada` o `..._sin_cambios`.

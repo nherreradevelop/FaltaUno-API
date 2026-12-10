@@ -232,3 +232,20 @@ describe('CU11 – Actividad.motivoSinIncorporacion (entidad)', () => {
     expect(actividad.motivoSinIncorporacion(2, false, ANTES_DEL_INICIO)).toBeNull();
   });
 });
+
+describe('CU41 – Actividad.debeIniciarse (entidad)', () => {
+  const INICIO = new Date('2026-11-07T10:30:00.000Z');
+
+  it('Programada con el inicio cumplido (justo a la hora o después) → true', () => {
+    expect(crearActividad({ fechaHoraInicio: INICIO }).debeIniciarse(INICIO)).toBe(true);
+    expect(crearActividad({ fechaHoraInicio: INICIO }).debeIniciarse(new Date('2026-11-08T00:00:00.000Z'))).toBe(true);
+  });
+
+  it('Programada antes de su inicio → false', () => {
+    expect(crearActividad({ fechaHoraInicio: INICIO }).debeIniciarse(new Date('2026-11-07T10:29:59.000Z'))).toBe(false);
+  });
+
+  it.each(['iniciada', 'archivada', 'cancelada'] as const)('%s → false aunque ya haya empezado', (estado) => {
+    expect(crearActividad({ estado, fechaHoraInicio: INICIO }).debeIniciarse(new Date('2026-11-08T00:00:00.000Z'))).toBe(false);
+  });
+});

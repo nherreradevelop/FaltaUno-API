@@ -456,10 +456,9 @@ integracion('CU26 pagos HTTP/SQL reales y retención', () => {
   it('RNF-16: seis meses calendario desde archivo, retiro atómico sin recrear deuda', async () => {
     const clave = randomUUID();
     const p = await pagar(100, clave);
-    await db.query(
-      "UPDATE actividad SET estado='archivada',fecha_archivado=now()-interval '6 months'+interval '1 day' WHERE id=$1",
-      [actividad],
-    );
+    // Dentro de la retención. No se usa "6 meses menos 1 día": a fin de mes (ej. 30/11 → 31/05 → 30/11)
+    // el mes calendario recorta el día y ese archivo ya vence hoy. El borde exacto lo prueba "seis meses son calendario".
+    await db.query("UPDATE actividad SET estado='archivada',fecha_archivado=now()-interval '5 months' WHERE id=$1", [actividad]);
     expect((await pagos.listar(usuarioB, actividad)).pagos).toHaveLength(1);
     expect(await enTransaccion(db, (tx) => new PagosRetencionRepositorio(tx).retirarHistorialVencido())).toBe(0);
     await db.query("UPDATE actividad SET fecha_archivado=now()-interval '6 months' WHERE id=$1", [actividad]);

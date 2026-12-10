@@ -12,6 +12,7 @@ import { CrearActividadServicio } from './crear-actividad.servicio';
 import { crearDestinoProvisional } from './destino-provisional';
 import { UnirseActividadServicio } from './unirse-actividad.servicio';
 import { IdempotenciaRepositorio } from './idempotencia.repositorio';
+import { crearEstadosActividadesServicio } from '../estados-actividades/crear-estados-actividades';
 
 /**
  * Endpoints de actividades, montados en /api/actividades.
@@ -24,8 +25,11 @@ export function crearRutasActividades(contexto: Contexto): Router {
   const puntos = new GoogleGeocoding(config.GOOGLE_MAPS_API_KEY, config.GOOGLE_MAPS_TIMEOUT_MS, fetch, contexto.logger);
   const enTransaccionDeActividades = <T>(operacion: (repositorio: ActividadesRepositorio) => Promise<T>) =>
     enTransaccion(contexto.db, (tx) => operacion(new ActividadesRepositorio(tx)));
-  const servicio = new ActividadesServicio({ actividades: repositorio });
+  // CU41 a demanda: el detalle (CU09) y unirse (CU11) pasan a Iniciada una actividad que ya empezó
+  const estados = crearEstadosActividadesServicio(contexto.db, contexto.eventosActividades, contexto.logger);
+  const servicio = new ActividadesServicio({ actividades: repositorio, estados });
   const creacion = new CrearActividadServicio({
+    eventos: contexto.eventosActividades,
     repositorio,
     transaccion: enTransaccionDeActividades,
     mapas,
@@ -45,6 +49,7 @@ export function crearRutasActividades(contexto: Contexto): Router {
     puntos,
     eventos: contexto.eventosActividades,
     logger: contexto.logger,
+    estados,
   });
   const controlador = new ActividadesControlador(servicio, creacion, incorporacion);
   const limiteMapas = limitarIntentos(contexto.redis, 'mapas', {
