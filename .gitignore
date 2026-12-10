@@ -26,3 +26,6 @@ desktop.ini
 # n8n: credenciales exportadas (nunca al repo)
 n8n/**/*creds*.json
 n8n/**/*credentials*.json
+
+# Parámetros reales del despliegue en AWS (tienen secretos)
+infra/parametros.json

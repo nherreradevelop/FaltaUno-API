@@ -9,9 +9,11 @@ import type { IdempotenciaRepositorio } from './idempotencia.repositorio';
 import type { SesionesRepositorio } from '../auth/sesiones.repositorio';
 import { DESTINO_PROVISIONAL_ID } from './destino-provisional';
 import type { Coordenadas, ResolvedorPuntos } from './ubicaciones';
+import type { EventosDeActividades } from './actividades.eventos';
 import type { PronosticoServicio } from '../pronostico/pronostico.servicio';
 
 export interface DependenciasCrearActividad {
+  eventos: Pick<EventosDeActividades, 'actividadCreada'>;
   /** Pronóstico de la actividad (CU15). Opcional: sin él, la respuesta trae pronostico: null. */
   pronostico?: Pick<PronosticoServicio, 'encolar' | 'activo'>;
   logger?: Pick<Logger, 'error'>;
@@ -107,6 +109,7 @@ export class CrearActividadServicio {
     // ER3: el token puede vencer mientras responde Google; no registrar con una sesión ya vencida.
     if ((await this.dependencias.sesiones.buscarUsuarioId(token)) !== usuarioId) throw this.sesionInvalida();
 
+    let nueva = false;
     const creada = await this.dependencias.transaccion(async (repositorio) => {
       await repositorio.bloquearAlta(id);
       const confirmada = await repositorio.buscarCreada(id, usuarioId);
@@ -118,8 +121,11 @@ export class CrearActividadServicio {
         throw errores.validacion({ deporteId: 'Seleccioná un deporte activo del catálogo.' });
       }
       await repositorio.crear(id, usuarioId, datos, origen, destino, destinoProvisional);
+      nueva = true;
       return aActividadCreada(id, datos, destinoProvisional);
     });
+    // CU10 → CU08: solo después del commit; recuperar un alta idempotente no vuelve a avisar.
+    if (nueva) this.dependencias.eventos.actividadCreada.notificar({ actividadId: id });
     // Después del commit y sin esperar: el pronóstico se consulta en segundo plano (GET /actividades/:id/pronostico).
     const pronostico = this.encolarPronostico(id, datos, destino);
     return { ...creada, pronostico };

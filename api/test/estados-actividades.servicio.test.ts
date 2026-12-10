@@ -129,6 +129,40 @@ describe('CU41 – tarea de inicio de actividades (servicio)', () => {
   });
 });
 
+describe('CU41 – inicio a demanda al consultar una actividad (servicio)', () => {
+  it('pasa a Iniciada esa actividad en su propia transacción y devuelve true', async () => {
+    const actividades: Record<string, ActividadFalsa> = { a1: { estado: 'programada', nombre: 'Surf' } };
+    const { servicio, repositorio, transacciones } = preparar(actividades);
+
+    expect(await servicio.iniciarSiCorresponde('a1')).toBe(true);
+
+    expect(repositorio.iniciar).toHaveBeenCalledWith('a1', AHORA);
+    expect(repositorio.buscarParaIniciar).not.toHaveBeenCalled();
+    expect(actividades.a1.estado).toBe('iniciada');
+    expect(transacciones.confirmadas).toBe(1);
+  });
+
+  it('E1 y E2: si no corresponde o la tarea ya la cambió, devuelve false', async () => {
+    const { servicio } = preparar({ a1: { estado: 'programada', nombre: 'Surf', alActualizar: false } });
+    expect(await servicio.iniciarSiCorresponde('a1')).toBe(false);
+  });
+
+  it('ER1: si falla, lo registra, conserva el estado y devuelve false sin propagar el error', async () => {
+    const actividades: Record<string, ActividadFalsa> = {
+      a1: { estado: 'programada', nombre: 'Surf', alActualizar: new Error('se cortó la base') },
+    };
+    const { servicio, logger } = preparar(actividades);
+
+    expect(await servicio.iniciarSiCorresponde('a1')).toBe(false);
+
+    expect(actividades.a1.estado).toBe('programada');
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ evento: 'cu41_inicio_a_demanda_fallido', actividadId: 'a1' }),
+      expect.any(String),
+    );
+  });
+});
+
 describe('CU41 – tarea de archivado de actividades (servicio)', () => {
   it('FP pasos 6 y 7: archiva, vencen las invitaciones pendientes y avisa a los participantes después del commit', async () => {
     const actividades: Record<string, ActividadFalsa> = {

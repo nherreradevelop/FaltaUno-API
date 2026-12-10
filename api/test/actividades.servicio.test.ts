@@ -12,6 +12,7 @@ import {
   crearActividadEncontrada,
   DetallesDeActividadEnMemoria,
   ORGANIZADORA,
+  SIN_INICIO_A_DEMANDA,
   type ActividadGuardada,
 } from './dobles-actividades';
 
@@ -65,9 +66,15 @@ function guardada(
   };
 }
 
-function crearServicio(actividad: ActividadGuardada = guardada()) {
+/** Antes del inicio de la actividad de los dobles (07/11/2026 10:30 UTC): el detalle no dispara el CU41. */
+const ANTES_DEL_INICIO = new Date('2026-11-06T10:30:00.000Z');
+const DESPUES_DEL_INICIO = new Date('2026-11-07T11:00:00.000Z');
+
+function crearServicio(actividad: ActividadGuardada = guardada(), ahora: Date = ANTES_DEL_INICIO, seInicia = false) {
   const repositorio = new DetallesDeActividadEnMemoria({ [ACTIVIDAD_ID]: actividad });
-  return { servicio: new ActividadesServicio({ actividades: repositorio }), repositorio };
+  const estados = { iniciarSiCorresponde: jest.fn(async () => seInicia) };
+  const servicio = new ActividadesServicio({ actividades: repositorio, estados, ahora: () => ahora });
+  return { servicio, repositorio, estados };
 }
 
 describe('CU09 – Detalle de actividad', () => {
@@ -172,8 +179,54 @@ describe('CU09 – Detalle de actividad', () => {
 
   it('ER1: si la base falla, el error llega al manejador centralizado (500 y log)', async () => {
     const falla = new Error('conexión perdida');
-    const servicio = new ActividadesServicio({ actividades: new DetallesDeActividadEnMemoria({}, falla) });
+    const servicio = new ActividadesServicio({
+      estados: SIN_INICIO_A_DEMANDA,
+      actividades: new DetallesDeActividadEnMemoria({}, falla),
+    });
     await expect(servicio.obtenerDetalle(AJENO, ACTIVIDAD_ID)).rejects.toBe(falla);
+  });
+});
+
+describe('CU09 + CU41 – Paso a Iniciada al abrir el detalle', () => {
+  it('Programada con el inicio cumplido: la pasa a Iniciada y responde con el estado nuevo', async () => {
+    const { servicio, repositorio, estados } = crearServicio(guardada(), DESPUES_DEL_INICIO, true);
+    const buscarDetalle = jest
+      .spyOn(repositorio, 'buscarDetalle')
+      .mockResolvedValueOnce({ ...guardada().detalle, participaElUsuario: true })
+      .mockResolvedValueOnce({
+        ...guardada({ actividad: crearActividad({ estado: 'iniciada' }) }).detalle,
+        participaElUsuario: true,
+      });
+
+    const detalle = await servicio.obtenerDetalle(PARTICIPANTE, ACTIVIDAD_ID);
+
+    expect(estados.iniciarSiCorresponde).toHaveBeenCalledWith(ACTIVIDAD_ID);
+    expect(buscarDetalle).toHaveBeenCalledTimes(2);
+    expect(detalle.estado).toBe('iniciada');
+  });
+
+  it('Programada que todavía no empezó: no intenta cambiarla', async () => {
+    const { servicio, estados } = crearServicio(guardada(), ANTES_DEL_INICIO);
+    const detalle = await servicio.obtenerDetalle(PARTICIPANTE, ACTIVIDAD_ID);
+    expect(estados.iniciarSiCorresponde).not.toHaveBeenCalled();
+    expect(detalle.estado).toBe('programada');
+  });
+
+  it.each(['iniciada', 'archivada', 'cancelada'] as const)('actividad %s: no intenta cambiarla', async (estado) => {
+    const { servicio, estados } = crearServicio(guardada({ actividad: crearActividad({ estado }) }), DESPUES_DEL_INICIO);
+    await servicio.obtenerDetalle(PARTICIPANTE, ACTIVIDAD_ID);
+    expect(estados.iniciarSiCorresponde).not.toHaveBeenCalled();
+  });
+
+  it('si no se pudo cambiar (falló u otro ya la cambió), responde con el estado que tenía sin volver a leer', async () => {
+    const { servicio, repositorio, estados } = crearServicio(guardada(), DESPUES_DEL_INICIO, false);
+    const buscarDetalle = jest.spyOn(repositorio, 'buscarDetalle');
+
+    const detalle = await servicio.obtenerDetalle(PARTICIPANTE, ACTIVIDAD_ID);
+
+    expect(estados.iniciarSiCorresponde).toHaveBeenCalledWith(ACTIVIDAD_ID);
+    expect(buscarDetalle).toHaveBeenCalledTimes(1);
+    expect(detalle.estado).toBe('programada');
   });
 });
 
@@ -261,6 +314,7 @@ describe('CU08 – Buscar actividades', () => {
     'tarjeta previa a unirse: conserva tieneVehiculo=%s y requiereVehiculo=%s sin inferir uno del otro',
     async (tieneVehiculo, requiereVehiculo) => {
       const servicio = new ActividadesServicio({
+        estados: SIN_INICIO_A_DEMANDA,
         actividades: new BusquedaEnMemoria([crearActividadEncontrada({ tieneVehiculo, requiereVehiculo })]),
       });
       const resultado = await servicio.buscar(AJENO, SIN_FILTROS, 1);
@@ -269,12 +323,13 @@ describe('CU08 – Buscar actividades', () => {
   );
   it('dashboard: usa el usuario de la sesión para resolver la sección, sin aceptar otro propietario', async () => {
     const busqueda = new BusquedaEnMemoria();
-    const servicio = new ActividadesServicio({ actividades: busqueda });
+    const servicio = new ActividadesServicio({ estados: SIN_INICIO_A_DEMANDA, actividades: busqueda });
     await servicio.buscar(ANA, { ...SIN_FILTROS, grupo: 'unido' }, 2);
     expect(busqueda.pedidos[0]).toMatchObject({ usuarioId: ANA, pagina: 2, filtros: { grupo: 'unido' } });
   });
   it('FP: devuelve nombre, deporte, fecha y hora, departamento, nivel y cupos libres de cada actividad', async () => {
     const servicio = new ActividadesServicio({
+      estados: SIN_INICIO_A_DEMANDA,
       actividades: new BusquedaEnMemoria([crearActividadEncontrada({ id: 'actividad-1' })]),
     });
     await expect(servicio.buscar(ANA, SIN_FILTROS, 1)).resolves.toEqual({
@@ -300,6 +355,7 @@ describe('CU08 – Buscar actividades', () => {
 
   it('FP: las actividades que organiza el usuario aparecen marcadas', async () => {
     const servicio = new ActividadesServicio({
+      estados: SIN_INICIO_A_DEMANDA,
       actividades: new BusquedaEnMemoria([crearActividadEncontrada({ organizadorId: ANA })]),
     });
     const resultado = await servicio.buscar(ANA, SIN_FILTROS, 1);
@@ -308,6 +364,7 @@ describe('CU08 – Buscar actividades', () => {
 
   it('si el organizador cerró su cuenta, la actividad se muestra sin organizador', async () => {
     const servicio = new ActividadesServicio({
+      estados: SIN_INICIO_A_DEMANDA,
       actividades: new BusquedaEnMemoria([crearActividadEncontrada({ organizadorId: null })]),
     });
     const resultado = await servicio.buscar(ANA, SIN_FILTROS, 1);
@@ -317,6 +374,7 @@ describe('CU08 – Buscar actividades', () => {
 
   it('el organizador sin valoraciones llega con valoracionPromedio null', async () => {
     const servicio = new ActividadesServicio({
+      estados: SIN_INICIO_A_DEMANDA,
       actividades: new BusquedaEnMemoria([crearActividadEncontrada({ organizadorValoracion: null })]),
     });
     const resultado = await servicio.buscar(ANA, SIN_FILTROS, 1);
@@ -325,7 +383,7 @@ describe('CU08 – Buscar actividades', () => {
 
   it(`FP: se muestra de a ${TAMANO_PAGINA_BUSQUEDA} actividades e indica si hay más`, async () => {
     const busqueda = new BusquedaEnMemoria(crearActividades(12));
-    const servicio = new ActividadesServicio({ actividades: busqueda });
+    const servicio = new ActividadesServicio({ estados: SIN_INICIO_A_DEMANDA, actividades: busqueda });
 
     const primera = await servicio.buscar(ANA, SIN_FILTROS, 1);
     const segunda = await servicio.buscar(ANA, SIN_FILTROS, 2);
@@ -349,18 +407,18 @@ describe('CU08 – Buscar actividades', () => {
       cupoMaximo: 6,
       ubicacion: { lat: -34.9, lng: -56.16 },
     };
-    await new ActividadesServicio({ actividades: busqueda }).buscar(ANA, filtros, 1);
+    await new ActividadesServicio({ estados: SIN_INICIO_A_DEMANDA, actividades: busqueda }).buscar(ANA, filtros, 1);
     expect(busqueda.pedidos[0].filtros).toEqual(filtros);
   });
 
   it('E1: si no hay actividades para los filtros, devuelve una lista vacía', async () => {
-    const servicio = new ActividadesServicio({ actividades: new BusquedaEnMemoria([]) });
+    const servicio = new ActividadesServicio({ estados: SIN_INICIO_A_DEMANDA, actividades: new BusquedaEnMemoria([]) });
     await expect(servicio.buscar(ANA, SIN_FILTROS, 1)).resolves.toEqual({ actividades: [], pagina: 1, hayMas: false });
   });
 
   it('ER1: si falla la base, el error se propaga y no se devuelve una lista parcial', async () => {
     const busquedaQueFalla = new BusquedaEnMemoria([], new Error('timeout de PostgreSQL'));
-    const servicio = new ActividadesServicio({ actividades: busquedaQueFalla });
+    const servicio = new ActividadesServicio({ estados: SIN_INICIO_A_DEMANDA, actividades: busquedaQueFalla });
     await expect(servicio.buscar(ANA, SIN_FILTROS, 1)).rejects.toThrow('timeout de PostgreSQL');
   });
 });

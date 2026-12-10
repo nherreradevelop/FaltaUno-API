@@ -14,6 +14,7 @@ import {
   type ResultadoDeIniciadasDto,
 } from './actividades.dto';
 import type { ActividadesRepositorio } from './actividades.repositorio';
+import type { EstadosActividadesServicio } from '../estados-actividades/estados-actividades.servicio';
 
 /** Solo los métodos que usa este servicio: permite probarlo con dobles en memoria. */
 export interface DependenciasActividades {
@@ -26,6 +27,10 @@ export interface DependenciasActividades {
     | 'buscarIniciadasDeParticipante'
     | 'tieneIniciadasHoy'
   >;
+  /** CU41 a demanda: el detalle pasa a Iniciada una actividad que ya empezó, sin esperar a la tarea programada. */
+  estados: Pick<EstadosActividadesServicio, 'iniciarSiCorresponde'>;
+  /** Se reemplaza en las pruebas. */
+  ahora?: () => Date;
 }
 
 /** CU09 E2: la actividad no existe. También se usa para un id con formato inválido. */
@@ -91,9 +96,19 @@ export class ActividadesServicio {
    * también se muestra (E1, RN3, RN5): lo que cambia son las opciones que se ofrecen (RN2).
    */
   async obtenerDetalle(usuarioId: string, actividadId: string): Promise<DetalleActividadDto> {
-    const detalle = await this.dependencias.actividades.buscarDetalle(actividadId, usuarioId);
+    const { actividades, estados } = this.dependencias;
+    let detalle = await actividades.buscarDetalle(actividadId, usuarioId);
     if (detalle === null) {
       throw actividadNoDisponible(); // CU09 E2
+    }
+
+    // CU41 a demanda: si ya empezó y la tarea todavía no la pasó a Iniciada, se hace ahora y se vuelve a leer.
+    // Solo pasa una vez en la vida de la actividad: en una consulta normal no se agrega ninguna escritura.
+    if (detalle.actividad.debeIniciarse(this.ahora())) {
+      const seInicio = await estados.iniciarSiCorresponde(actividadId);
+      if (seInicio) {
+        detalle = (await actividades.buscarDetalle(actividadId, usuarioId)) ?? detalle;
+      }
     }
     return aDetalleActividadDto(detalle, usuarioId);
   }
@@ -113,5 +128,9 @@ export class ActividadesServicio {
       throw actividadNoDisponible(); // CU09 E2
     }
     return aParticipantesDto(paginaDeParticipantes, pagina, puedeVerPuntosDePartida(relacion.participa));
+  }
+
+  private ahora(): Date {
+    return this.dependencias.ahora?.() ?? new Date();
   }
 }
