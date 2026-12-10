@@ -29,7 +29,10 @@ export interface ResultadoDeEjecucion {
 
 type Tarea = 'inicio' | 'archivado';
 
-/** CU41 – Actualizar el estado de las actividades. Lo ejecutan las tareas programadas (estados-actividades.tareas.ts). */
+/**
+ * CU41 – Actualizar el estado de las actividades. Lo ejecutan las tareas programadas (estados-actividades.tareas.ts);
+ * el paso a Iniciada también se dispara al consultar una actividad (iniciarSiCorresponde).
+ */
 export class EstadosActividadesServicio {
   private readonly ahora: () => Date;
 
@@ -41,18 +44,38 @@ export class EstadosActividadesServicio {
   async iniciarActividades(): Promise<ResultadoDeEjecucion> {
     const ahora = this.ahora();
     const pendientes = await this.dependencias.repositorio.buscarParaIniciar(ahora);
-    const resultado = await this.procesarCadaUna('inicio', pendientes, (actividadId) =>
-      this.dependencias.enTransaccion(async (repositorio) => {
-        const seInicio = await repositorio.iniciar(actividadId, ahora);
-        // Paso 4: gastos, pagos y valoraciones se habilitan solos con el estado Iniciada (CU23, CU21);
-        // las invitaciones pendientes siguen vigentes (CU17, CU18).
-        // Pendiente: CU35 RN7 – eliminar la lista de espera y notificar a los anotados, en esta misma transacción
-        // Pendiente: CU15 RN11 – dejar de pedir el pronóstico a n8n (hoy todavía no se pide)
-        return seInicio;
-      }),
-    );
+    const resultado = await this.procesarCadaUna('inicio', pendientes, (actividadId) => this.iniciarUna(actividadId, ahora));
     this.registrar('inicio', resultado);
     return resultado;
+  }
+
+  /**
+   * CU41 a demanda: lo usan el detalle (CU09) y unirse (CU11) para no esperar a la próxima ejecución de la tarea.
+   * Devuelve true si la actividad pasó a Iniciada. Si falla, se registra y devuelve false: quien la llama sigue
+   * con el estado que tenía y la tarea programada la reintenta (ER1).
+   */
+  async iniciarSiCorresponde(actividadId: string): Promise<boolean> {
+    try {
+      return await this.iniciarUna(actividadId, this.ahora());
+    } catch (error) {
+      this.dependencias.logger.error(
+        { evento: 'cu41_inicio_a_demanda_fallido', err: error, actividadId },
+        'No se pudo pasar la actividad a Iniciada al consultarla; se reintenta en la próxima ejecución de la tarea',
+      );
+      return false;
+    }
+  }
+
+  /** CU41 pasos 3 y 4 para una actividad, en su propia transacción. Devuelve false si no hubo que cambiarla (E1, E2). */
+  private iniciarUna(actividadId: string, ahora: Date): Promise<boolean> {
+    return this.dependencias.enTransaccion(async (repositorio) => {
+      const seInicio = await repositorio.iniciar(actividadId, ahora);
+      // Paso 4: gastos, pagos y valoraciones se habilitan solos con el estado Iniciada (CU23, CU21);
+      // las invitaciones pendientes siguen vigentes (CU17, CU18).
+      // Pendiente: CU35 RN7 – eliminar la lista de espera y notificar a los anotados, en esta misma transacción
+      // Pendiente: CU15 RN11 – dejar de pedir el pronóstico a n8n (hoy todavía no se pide)
+      return seInicio;
+    });
   }
 
   /** CU41 pasos 5 a 7 y CU32 A1: archiva las actividades Iniciadas que cumplieron 14 días desde su inicio. */

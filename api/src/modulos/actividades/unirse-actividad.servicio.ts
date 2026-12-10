@@ -5,6 +5,7 @@ import type { MotivoSinIncorporacion, Ubicacion } from './actividad.entidad';
 import type { DatosUnirseActividad, IncorporacionDto } from './actividades.dto';
 import type { EventosDeActividades } from './actividades.eventos';
 import type { ActividadesRepositorio } from './actividades.repositorio';
+import type { EstadosActividadesServicio } from '../estados-actividades/estados-actividades.servicio';
 import { actividadNoDisponible } from './actividades.servicio';
 import type { ResolvedorPuntos } from './ubicaciones';
 
@@ -17,6 +18,8 @@ export interface DependenciasUnirseActividad {
   puntos: ResolvedorPuntos;
   eventos: Pick<EventosDeActividades, 'participanteUnido'>;
   logger: Pick<Logger, 'error'>;
+  /** CU41 a demanda: si se rechaza porque la actividad ya empezó, se la pasa a Iniciada sin esperar a la tarea. */
+  estados: Pick<EstadosActividadesServicio, 'iniciarSiCorresponde'>;
   ahora?: () => Date;
 }
 
@@ -43,7 +46,7 @@ export class UnirseActividadServicio {
     const puntoPartida = await this.resolverPuntoDePartida(datos);
     const lugaresPedidos = 1 + datos.invitados.length; // RN5: el usuario y cada invitado ocupan un lugar
 
-    const incorporacion = await this.registrar(usuarioId, actividadId, datos, puntoPartida, lugaresPedidos);
+    const incorporacion = await this.registrarOIniciar(usuarioId, actividadId, datos, puntoPartida, lugaresPedidos);
 
     // FP paso 9: se avisa después del commit; si la transacción falló, no se notifica a nadie (ER1)
     this.dependencias.eventos.participanteUnido.notificar({
@@ -53,6 +56,29 @@ export class UnirseActividadServicio {
       cantidadInvitados: datos.invitados.length,
     });
     return incorporacion.dto;
+  }
+
+  /**
+   * Si se rechaza porque la actividad ya no admite incorporaciones (E2), puede ser que ya empezó y la tarea del CU41
+   * todavía no la pasó a Iniciada: se intenta ahora (no hace nada si no corresponde) y se devuelve el mismo rechazo.
+   * Va después de la transacción: adentro, la actividad está bloqueada y el UPDATE del CU41 se quedaría esperando.
+   */
+  private async registrarOIniciar(
+    usuarioId: string,
+    actividadId: string,
+    datos: DatosUnirseActividad,
+    puntoPartida: Ubicacion | null,
+    lugaresPedidos: number,
+  ): Promise<{ dto: IncorporacionDto; organizadorId: string | null }> {
+    try {
+      return await this.registrar(usuarioId, actividadId, datos, puntoPartida, lugaresPedidos);
+    } catch (error) {
+      const yaNoAdmite = error instanceof AppError && error.codigo === RECHAZOS.yaNoAdmite.codigo;
+      if (yaNoAdmite) {
+        await this.dependencias.estados.iniciarSiCorresponde(actividadId);
+      }
+      throw error;
+    }
   }
 
   /** FP pasos 4, 7 y 8 en una sola transacción, con la actividad bloqueada (RN8, RNF-14). */
