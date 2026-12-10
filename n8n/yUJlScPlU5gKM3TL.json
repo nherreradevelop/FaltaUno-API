@@ -1,8 +1,8 @@
 {
-  "updatedAt": "2026-12-06T19:04:11.917Z",
+  "updatedAt": "2026-12-10T00:09:33.906Z",
   "createdAt": "2026-12-03T21:48:57.663Z",
   "id": "yUJlScPlU5gKM3TL",
-  "name": "Clima request test",
+  "name": "Supabase - guardar informe_pronostico (faltauno)",
   "description": null,
   "active": false,
   "isArchived": false,
@@ -251,6 +251,88 @@
           "name": "Google Gemini"
         }
       }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Normaliza el item de entrada a las columnas de public.informe_pronostico.\n// Campos de entrada esperados: zona, fecha, modelo, zona_lat, zona_lng, franja, deporte_id.\n// Opcionales: resumen, datos_ambientales, interpretacion_disponible, hash_pronostico.\nconst j = $json;\n\nconst FRANJAS = ['manana', 'tarde', 'noche'];\nconst fecha = String(j.fecha ?? '').slice(0, 10); // YYYY-MM-DD\nconst franja = String(j.franja ?? '').toLowerCase();\n\nconst faltan = [];\nif (!j.zona) faltan.push('zona');\nif (!/^\\d{4}-\\d{2}-\\d{2}$/.test(fecha)) faltan.push('fecha (YYYY-MM-DD)');\nif (!j.modelo) faltan.push('modelo');\nif (!FRANJAS.includes(franja)) faltan.push('franja (manana|tarde|noche)');\nif (j.deporte_id == null) faltan.push('deporte_id');\nif (j.zona_lat == null || j.zona_lng == null) faltan.push('zona_lat/zona_lng');\nif (faltan.length) {\n  throw new Error('Item inválido, faltan o son incorrectos: ' + faltan.join(', '));\n}\n\nreturn {\n  json: {\n    zona: String(j.zona),\n    fecha,\n    resumen: j.resumen ?? null,\n    datos_ambientales: j.datos_ambientales ?? {},\n    interpretacion_disponible: j.interpretacion_disponible ?? true,\n    deporte_id: Number(j.deporte_id),\n    modelo: String(j.modelo),\n    zona_lat: Number(j.zona_lat),\n    zona_lng: Number(j.zona_lng),\n    franja,\n    hash_pronostico: j.hash_pronostico ?? null\n  }\n};"
+      },
+      "id": "c117c6d4-de26-4342-8865-7aae71dde4ad",
+      "name": "Code - normalizar informe",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "tableId": "informe_pronostico",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "zona",
+              "fieldValue": "={{ $json.zona }}"
+            },
+            {
+              "fieldId": "fecha",
+              "fieldValue": "={{ $json.fecha }}"
+            },
+            {
+              "fieldId": "resumen",
+              "fieldValue": "={{ $json.resumen }}"
+            },
+            {
+              "fieldId": "datos_ambientales",
+              "fieldValue": "={{ JSON.stringify($json.datos_ambientales) }}"
+            },
+            {
+              "fieldId": "interpretacion_disponible",
+              "fieldValue": "={{ $json.interpretacion_disponible }}"
+            },
+            {
+              "fieldId": "deporte_id",
+              "fieldValue": "={{ $json.deporte_id }}"
+            },
+            {
+              "fieldId": "modelo",
+              "fieldValue": "={{ $json.modelo }}"
+            },
+            {
+              "fieldId": "zona_lat",
+              "fieldValue": "={{ $json.zona_lat }}"
+            },
+            {
+              "fieldId": "zona_lng",
+              "fieldValue": "={{ $json.zona_lng }}"
+            },
+            {
+              "fieldId": "franja",
+              "fieldValue": "={{ $json.franja }}"
+            },
+            {
+              "fieldId": "hash_pronostico",
+              "fieldValue": "={{ $json.hash_pronostico }}"
+            }
+          ]
+        }
+      },
+      "id": "905d5185-38dc-4245-9575-cc7d3b3c148d",
+      "name": "Supabase - insertar informe_pronostico1",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1760,
+        0
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "MLJSZrL9OJbWgUds",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "Proyecto riirvllbredbemgfixmp (sa-east-1). La credencial se crea en n8n con el Host https://riirvllbredbemgfixmp.supabase.co y la service role key."
     }
   ],
   "connections": {
@@ -348,6 +430,28 @@
           }
         ]
       ]
+    },
+    "Code - normalizar informe": {
+      "main": [
+        [
+          {
+            "node": "Supabase - insertar informe_pronostico1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Code - normalizar informe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
@@ -360,9 +464,9 @@
   },
   "nodeGroups": [],
   "pinData": {},
-  "versionId": "b5e5b3f6-cc70-4089-b60e-4567434b42fe",
+  "versionId": "44ea371e-ac94-40a3-8afa-1d700f077eab",
   "activeVersionId": null,
-  "versionCounter": 88,
+  "versionCounter": 104,
   "triggerCount": 0,
   "sourceWorkflowId": null,
   "tags": [],
