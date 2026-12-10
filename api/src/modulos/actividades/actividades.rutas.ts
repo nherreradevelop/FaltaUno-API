@@ -29,6 +29,7 @@ export function crearRutasActividades(contexto: Contexto): Router {
   const estados = crearEstadosActividadesServicio(contexto.db, contexto.eventosActividades, contexto.logger);
   const servicio = new ActividadesServicio({ actividades: repositorio, estados });
   const creacion = new CrearActividadServicio({
+    eventos: contexto.eventosActividades,
     repositorio,
     transaccion: enTransaccionDeActividades,
     mapas,

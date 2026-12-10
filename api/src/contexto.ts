@@ -24,6 +24,6 @@ export interface Contexto {
   notificaciones: NotificacionesServicio;
   eventosGastos?: Observable<EventoGasto>;
   eventosPagos?: Observable<EventoPago>;
-  /** Eventos de dominio de actividades (CU11). Sus observadores se conectan en suscripciones.ts. */
+  /** Eventos de dominio de actividades (CU10, CU11 y CU41). Sus observadores se conectan en suscripciones.ts. */
   eventosActividades: EventosDeActividades;
 }

@@ -1,4 +1,5 @@
 import type { Logger } from './infra/logger';
+import type { TiempoReal } from './infra/tiempo-real';
 import type { EventosDeActividades, ParticipanteUnido } from './modulos/actividades/actividades.eventos';
 import type { ActividadesRepositorio } from './modulos/actividades/actividades.repositorio';
 import { crearAvisoAlOrganizador, type Notificador } from './modulos/actividades/aviso-al-organizador';
@@ -44,6 +45,16 @@ export function conectarSuscripciones(contexto: DependenciasSuscripciones): () =
 
 function registrarParticipanteUnido(logger: Pick<Logger, 'info'>, evento: ParticipanteUnido): void {
   logger.info({ evento: 'participante_unido', ...evento }, 'Un usuario se unió a una actividad');
+}
+
+/** CU10 → CU08: cada cliente vuelve a consultar con su sesión y filtros, sin difundir la actividad completa. */
+export function conectarActualizacionesDeActividades(
+  eventos: Pick<EventosDeActividades, 'actividadCreada'>,
+  avisador: Pick<TiempoReal, 'emitirATodos'>,
+): () => void {
+  return eventos.actividadCreada.suscribir(({ actividadId }) => {
+    avisador.emitirATodos('actividades:actualizadas', { actividadId });
+  });
 }
 
 /** Comparte la invalidación de vistas de gastos y pagos, sin convertirla en una notificación CU40. */

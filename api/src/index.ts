@@ -17,7 +17,12 @@ import { DIAS_DE_RETENCION, NotificacionesServicio } from './modulos/notificacio
 import { Observable } from './comun/observable';
 import type { EventoGasto } from './modulos/gastos/gastos.eventos';
 import { AuditoriaObservador } from './modulos/auditoria/auditoria.observador';
-import { conectarSuscripciones, conectarSuscripcionesDeGastos, conectarActualizacionesFinancieras } from './suscripciones';
+import {
+  conectarSuscripciones,
+  conectarSuscripcionesDeGastos,
+  conectarActualizacionesFinancieras,
+  conectarActualizacionesDeActividades,
+} from './suscripciones';
 import { GastosNotificacionesObservador } from './modulos/gastos/gastos-notificaciones.observador';
 import type { EventoPago } from './modulos/pagos/pagos.eventos';
 import { FinanzasTiempoRealObservador } from './modulos/gastos/finanzas-tiempo-real.observador';
@@ -86,6 +91,10 @@ function iniciar(): void {
     notificaciones,
     eventosActividades: crearEventosDeActividades(logger),
   };
+  const desconectarActividades = conectarActualizacionesDeActividades(contexto.eventosActividades, tiempoReal);
+  servidor.once('close', desconectarActividades);
+  process.once('SIGTERM', desconectarActividades);
+  process.once('SIGINT', desconectarActividades);
   // Las suscripciones viven lo mismo que el proceso: no hace falta desuscribirlas al apagar
   conectarSuscripciones({
     eventosActividades: contexto.eventosActividades,
