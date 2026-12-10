@@ -230,6 +230,61 @@ describe('CU09 + CU41 – Paso a Iniciada al abrir el detalle', () => {
   });
 });
 
+describe('CU09 + CU15 – Enlace al pronóstico al abrir el detalle', () => {
+  function crearServicioConPronostico(actividad: ActividadGuardada, seEnlaza: boolean) {
+    const repositorio = new DetallesDeActividadEnMemoria({ [ACTIVIDAD_ID]: actividad });
+    const pronostico = { enlazarDesdeBase: jest.fn(async () => seEnlaza) };
+    const servicio = new ActividadesServicio({
+      actividades: repositorio,
+      estados: SIN_INICIO_A_DEMANDA,
+      pronostico,
+      ahora: () => ANTES_DEL_INICIO,
+    });
+    return { servicio, repositorio, pronostico };
+  }
+
+  const SIN_PRONOSTICO = guardada({ detalle: { pronostico: null } as ActividadGuardada['detalle'] });
+
+  it('sin enlace y con el informe en la base: lo enlaza y responde con el pronóstico', async () => {
+    const { servicio, repositorio, pronostico } = crearServicioConPronostico(SIN_PRONOSTICO, true);
+    const buscarDetalle = jest
+      .spyOn(repositorio, 'buscarDetalle')
+      .mockResolvedValueOnce({ ...SIN_PRONOSTICO.detalle, participaElUsuario: true })
+      .mockResolvedValueOnce({ ...guardada().detalle, participaElUsuario: true });
+
+    const detalle = await servicio.obtenerDetalle(PARTICIPANTE, ACTIVIDAD_ID);
+
+    expect(pronostico.enlazarDesdeBase).toHaveBeenCalledWith({
+      actividadId: ACTIVIDAD_ID,
+      deporteId: 1,
+      deporteNombre: 'Surf',
+      lat: -34.655,
+      lng: -54.158,
+      fechaHoraInicio: '2026-11-07T10:30:00.000Z',
+    });
+    expect(buscarDetalle).toHaveBeenCalledTimes(2);
+    expect(detalle.pronostico?.resumen).toBe(PRONOSTICO.resumen);
+  });
+
+  it('sin enlace y sin informe en la base: responde sin pronóstico y sin volver a leer', async () => {
+    const { servicio, repositorio } = crearServicioConPronostico(SIN_PRONOSTICO, false);
+    const buscarDetalle = jest.spyOn(repositorio, 'buscarDetalle');
+
+    const detalle = await servicio.obtenerDetalle(PARTICIPANTE, ACTIVIDAD_ID);
+
+    expect(buscarDetalle).toHaveBeenCalledTimes(1);
+    expect(detalle.pronostico).toBeNull();
+  });
+
+  it('con el pronóstico ya enlazado: no lo vuelve a buscar', async () => {
+    const { servicio, pronostico } = crearServicioConPronostico(guardada(), true);
+
+    await servicio.obtenerDetalle(PARTICIPANTE, ACTIVIDAD_ID);
+
+    expect(pronostico.enlazarDesdeBase).not.toHaveBeenCalled();
+  });
+});
+
 describe('CU09 A1 – Ver la lista de participantes', () => {
   it('A1: incluye usuarios registrados, invitados externos y cuentas cerradas', async () => {
     const { servicio } = crearServicio();

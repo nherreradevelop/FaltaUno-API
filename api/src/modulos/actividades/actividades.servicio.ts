@@ -15,6 +15,7 @@ import {
 } from './actividades.dto';
 import type { ActividadesRepositorio } from './actividades.repositorio';
 import type { EstadosActividadesServicio } from '../estados-actividades/estados-actividades.servicio';
+import type { ActividadParaPronostico, PronosticoServicio } from '../pronostico/pronostico.servicio';
 
 /** Solo los métodos que usa este servicio: permite probarlo con dobles en memoria. */
 export interface DependenciasActividades {
@@ -29,6 +30,8 @@ export interface DependenciasActividades {
   >;
   /** CU41 a demanda: el detalle pasa a Iniciada una actividad que ya empezó, sin esperar a la tarea programada. */
   estados: Pick<EstadosActividadesServicio, 'iniciarSiCorresponde'>;
+  /** CU15: completa el enlace al pronóstico si quedó vacío. Sin él, el detalle solo muestra el pronóstico enlazado. */
+  pronostico?: Pick<PronosticoServicio, 'enlazarDesdeBase'>;
   /** Se reemplaza en las pruebas. */
   ahora?: () => Date;
 }
@@ -45,6 +48,18 @@ export function actividadNoDisponible() {
  */
 export function puedeVerPuntosDePartida(participaQuienConsulta: boolean): boolean {
   return participaQuienConsulta;
+}
+
+/** CU15: lo que necesita el pronóstico para buscar el informe de la actividad (lugar de destino, día y deporte). */
+function datosParaPronostico(actividad: Actividad): ActividadParaPronostico {
+  return {
+    actividadId: actividad.id,
+    deporteId: actividad.deporte.id,
+    deporteNombre: actividad.deporte.nombre,
+    lat: actividad.destino.lat,
+    lng: actividad.destino.lng,
+    fechaHoraInicio: actividad.fechaHoraInicio.toISOString(),
+  };
 }
 
 export class ActividadesServicio {
@@ -107,6 +122,16 @@ export class ActividadesServicio {
     if (detalle.actividad.debeIniciarse(this.ahora())) {
       const seInicio = await estados.iniciarSiCorresponde(actividadId);
       if (seInicio) {
+        detalle = (await actividades.buscarDetalle(actividadId, usuarioId)) ?? detalle;
+      }
+    }
+
+    // CU15: el enlace al pronóstico lo guarda la creación cuando n8n responde. Si n8n tardó más que el tope,
+    // el informe quedó guardado pero sin enlace: se busca en la base, se enlaza y se vuelve a leer.
+    // Una vez enlazado, las consultas siguientes no repiten la búsqueda.
+    if (detalle.pronostico === null && this.dependencias.pronostico) {
+      const seEnlazo = await this.dependencias.pronostico.enlazarDesdeBase(datosParaPronostico(detalle.actividad));
+      if (seEnlazo) {
         detalle = (await actividades.buscarDetalle(actividadId, usuarioId)) ?? detalle;
       }
     }

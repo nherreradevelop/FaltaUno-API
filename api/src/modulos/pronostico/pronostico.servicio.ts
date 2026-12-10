@@ -114,19 +114,44 @@ export class PronosticoServicio {
     return guardado ? { estado: 'listo', ...guardado.dto } : { estado: 'pendiente' };
   }
 
-  /** Guarda el enlace actividad -> informe. Si falla, no tira abajo el pronóstico: queda en el log. */
-  private async enlazar(actividad: ActividadParaPronostico, informeId: string | null): Promise<void> {
-    if (!actividad.actividadId || !informeId) return;
+  /**
+   * CU15: si la actividad quedó sin enlace (n8n tardó más que el tope y la API dejó de esperar la respuesta),
+   * busca su informe en la base y lo enlaza. No llama a n8n y nunca lanza: el detalle se muestra igual.
+   * Devuelve true si guardó el enlace.
+   */
+  async enlazarDesdeBase(actividad: ActividadParaPronostico): Promise<boolean> {
+    if (!actividad.actividadId) return false;
+    try {
+      const guardado = await this.buscarEnBase(actividad);
+      if (!guardado) return false;
+      return await this.enlazar(actividad, guardado.id);
+    } catch (error) {
+      this.dependencias.logger.error(
+        { err: error, actividadId: actividad.actividadId },
+        'No se pudo buscar el pronóstico guardado de la actividad',
+      );
+      return false;
+    }
+  }
+
+  /**
+   * Guarda el enlace actividad -> informe. Si falla, no tira abajo el pronóstico: queda en el log.
+   * Devuelve true si el enlace quedó guardado.
+   */
+  private async enlazar(actividad: ActividadParaPronostico, informeId: string | null): Promise<boolean> {
+    if (!actividad.actividadId || !informeId) return false;
     try {
       await this.dependencias.db.query(
         'UPDATE actividad SET informe_pronostico_id = $1 WHERE id = $2 AND informe_pronostico_id IS DISTINCT FROM $1',
         [informeId, actividad.actividadId],
       );
+      return true;
     } catch (error) {
       this.dependencias.logger.error(
         { err: error, actividadId: actividad.actividadId },
         'No se pudo enlazar el pronóstico a la actividad',
       );
+      return false;
     }
   }
 
