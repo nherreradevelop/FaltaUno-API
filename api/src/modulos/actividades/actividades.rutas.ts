@@ -28,7 +28,6 @@ export function crearRutasActividades(contexto: Contexto): Router {
     enTransaccion(contexto.db, (tx) => operacion(new ActividadesRepositorio(tx)));
   // CU41 a demanda: el detalle (CU09) y unirse (CU11) pasan a Iniciada una actividad que ya empezó
   const estados = crearEstadosActividadesServicio(contexto.db, contexto.eventosActividades, contexto.logger);
-  const servicio = new ActividadesServicio({ actividades: repositorio, estados });
   const pronostico = new PronosticoServicio({
     db: contexto.db,
     fetch,
@@ -36,6 +35,8 @@ export function crearRutasActividades(contexto: Contexto): Router {
     timeoutMs: config.N8N_PRONOSTICO_TIMEOUT_MS,
     logger: contexto.logger,
   });
+  // CU15: el detalle completa el enlace al pronóstico si la creación no llegó a guardarlo
+  const servicio = new ActividadesServicio({ actividades: repositorio, estados, pronostico });
   const creacion = new CrearActividadServicio({
     eventos: contexto.eventosActividades,
     repositorio,

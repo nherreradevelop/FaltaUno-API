@@ -104,6 +104,60 @@ describe('PronosticoServicio', () => {
   });
 });
 
+describe('PronosticoServicio.enlazarDesdeBase (detalle sin enlace)', () => {
+  it('si el informe está en la base, lo enlaza y no llama a n8n', async () => {
+    const dependencias = crearDependencias();
+    dependencias.db.query
+      .mockResolvedValueOnce({ rows: [{ id: 'informe-1', resumen: 'Guardado.', datos_ambientales: {} }] })
+      .mockResolvedValueOnce({ rows: [] });
+    const servicio = new PronosticoServicio({ ...dependencias, urlWebhook: URL_WEBHOOK, timeoutMs: 1000 });
+
+    expect(await servicio.enlazarDesdeBase({ ...ACTIVIDAD, actividadId: 'actividad-1' })).toBe(true);
+    const [sql, valores] = dependencias.db.query.mock.calls[1];
+    expect(sql).toContain('UPDATE actividad SET informe_pronostico_id');
+    expect(valores).toEqual(['informe-1', 'actividad-1']);
+    expect(dependencias.fetch).not.toHaveBeenCalled();
+  });
+
+  it('si el informe no está en la base, no enlaza nada', async () => {
+    const dependencias = crearDependencias();
+    const servicio = new PronosticoServicio({ ...dependencias, urlWebhook: URL_WEBHOOK, timeoutMs: 1000 });
+
+    expect(await servicio.enlazarDesdeBase({ ...ACTIVIDAD, actividadId: 'actividad-1' })).toBe(false);
+    expect(dependencias.db.query).toHaveBeenCalledTimes(1);
+    expect(dependencias.fetch).not.toHaveBeenCalled();
+  });
+
+  it('busca el informe aunque el webhook esté desactivado: el informe pudo crearse antes', async () => {
+    const dependencias = crearDependencias();
+    dependencias.db.query
+      .mockResolvedValueOnce({ rows: [{ id: 'informe-1', resumen: 'Guardado.', datos_ambientales: {} }] })
+      .mockResolvedValueOnce({ rows: [] });
+    const servicio = new PronosticoServicio({ ...dependencias, urlWebhook: '', timeoutMs: 1000 });
+
+    expect(await servicio.enlazarDesdeBase({ ...ACTIVIDAD, actividadId: 'actividad-1' })).toBe(true);
+  });
+
+  it('si la base falla, devuelve false y no lanza: el detalle se muestra igual', async () => {
+    const dependencias = crearDependencias();
+    dependencias.db.query.mockRejectedValueOnce(new Error('conexión caída'));
+    const servicio = new PronosticoServicio({ ...dependencias, urlWebhook: URL_WEBHOOK, timeoutMs: 1000 });
+
+    expect(await servicio.enlazarDesdeBase({ ...ACTIVIDAD, actividadId: 'actividad-1' })).toBe(false);
+    expect(dependencias.logger.error).toHaveBeenCalled();
+  });
+
+  it('si falla el UPDATE del enlace, devuelve false', async () => {
+    const dependencias = crearDependencias();
+    dependencias.db.query
+      .mockResolvedValueOnce({ rows: [{ id: 'informe-1', resumen: 'Guardado.', datos_ambientales: {} }] })
+      .mockRejectedValueOnce(new Error('conexión caída'));
+    const servicio = new PronosticoServicio({ ...dependencias, urlWebhook: URL_WEBHOOK, timeoutMs: 1000 });
+
+    expect(await servicio.enlazarDesdeBase({ ...ACTIVIDAD, actividadId: 'actividad-1' })).toBe(false);
+  });
+});
+
 describe('fechaYFranjaLocal', () => {
   it('usa la hora de Montevideo para la franja', () => {
     expect(fechaYFranjaLocal('2026-12-10T08:00:00-03:00')).toEqual({ fecha: '2026-12-10', franja: 'manana' });
