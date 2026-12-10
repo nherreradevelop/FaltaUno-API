@@ -81,12 +81,29 @@ JOIN (VALUES
 ) AS invitado(actividad_id, usuario_id, nombre)
   ON p.actividad_id = invitado.actividad_id AND p.usuario_id = invitado.usuario_id;
 
--- Información ambiental (la genera n8n en el CU15; acá se carga a mano)
-INSERT INTO informe_pronostico (actividad_id, zona, fecha, nivel_recomendado, resumen, datos_ambientales, interpretacion_disponible)
-VALUES
-  ('00000000-0000-4000-9100-000000000001', 'La Paloma', (now() + interval '2 days')::date, 'intermedio',
-   'Olas ordenadas por la mañana; el viento aumenta después de las 11:00.',
-   '{"olas_m": 1.2, "periodo_s": 9, "viento_kmh": 12, "viento_dir": "NE", "temperatura_c": 19}', TRUE),
-  ('00000000-0000-4000-9100-000000000003', 'Pan de Azúcar', (now() + interval '9 days')::date, NULL,
-   'Cielo parcialmente nublado, 22 °C, sin lluvia prevista.',
-   '{"temperatura_c": 22, "lluvia_mm": 0}', FALSE);
+-- Información ambiental (la genera n8n en el CU15; acá se carga a mano).
+-- El informe se comparte por zona + fecha + franja + deporte; la actividad apunta a él.
+WITH datos (actividad_id, zona, dias, resumen, datos_ambientales, interpretacion_disponible) AS (
+  VALUES
+    ('00000000-0000-4000-9100-000000000001'::uuid, 'La Paloma', 2,
+     'Olas ordenadas por la mañana; el viento aumenta después de las 11:00.',
+     '{"olas_m": 1.2, "periodo_s": 9, "viento_kmh": 12, "viento_dir": "NE", "temperatura_c": 19}'::jsonb, TRUE),
+    ('00000000-0000-4000-9100-000000000003'::uuid, 'Pan de Azúcar', 9,
+     'Cielo parcialmente nublado, 22 °C, sin lluvia prevista.',
+     '{"temperatura_c": 22, "lluvia_mm": 0}'::jsonb, FALSE)
+),
+informes AS (
+  INSERT INTO informe_pronostico (zona, fecha, resumen, datos_ambientales, interpretacion_disponible,
+                                  deporte_id, modelo, zona_lat, zona_lng, franja, hash_pronostico)
+  SELECT d.zona, (now() + make_interval(days => d.dias))::date, d.resumen, d.datos_ambientales,
+         d.interpretacion_disponible, a.deporte_id, 'prueba', round(a.destino_lat, 3), round(a.destino_lng, 3),
+         'manana', 'prueba'
+  FROM datos d
+  JOIN actividad a ON a.id = d.actividad_id
+  RETURNING id, zona
+)
+UPDATE actividad a
+SET informe_pronostico_id = i.id
+FROM informes i
+JOIN datos d ON d.zona = i.zona
+WHERE a.id = d.actividad_id;

@@ -1,0 +1,583 @@
+{
+  "name": "FaltaUno - A núcleo upsert (Postgres primero, Supabase fallback)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "a1",
+      "name": "Entrada",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Valida y normaliza el item de entrada (action: create | update).\nconst j = $json;\nconst action = String(j.action ?? 'create').toLowerCase();\nif (!['create', 'update'].includes(action)) throw new Error('action inválida: ' + j.action);\n\nconst FRANJAS = ['manana', 'tarde', 'noche'];\nconst fecha = String(j.fecha ?? '').slice(0, 10);\nconst franja = String(j.franja ?? '').toLowerCase();\n\nconst faltan = [];\nif (!j.zona) faltan.push('zona');\nif (!/^\\d{4}-\\d{2}-\\d{2}$/.test(fecha)) faltan.push('fecha');\nif (!j.modelo) faltan.push('modelo');\nif (!FRANJAS.includes(franja)) faltan.push('franja');\nif (j.deporte_id == null) faltan.push('deporte_id');\nif (j.zona_lat == null || j.zona_lng == null) faltan.push('zona_lat/zona_lng');\nif (faltan.length) throw new Error('Item inválido: ' + faltan.join(', '));\n\nreturn {\n  json: {\n    action,\n    zona: String(j.zona),\n    fecha,\n    resumen: j.resumen ?? null,\n    datos_ambientales: j.datos_ambientales ?? {},\n    interpretacion_disponible: j.interpretacion_disponible ?? true,\n    deporte_id: Number(j.deporte_id),\n    modelo: String(j.modelo),\n    zona_lat: Number(j.zona_lat),\n    zona_lng: Number(j.zona_lng),\n    franja,\n    hash_pronostico: j.hash_pronostico ?? null,\n  },\n};\n"
+      },
+      "id": "a2",
+      "name": "Normalizar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM informe_pronostico WHERE modelo = $1 AND zona_lat = $2 AND zona_lng = $3 AND fecha = $4 AND franja = $5 AND deporte_id = $6 LIMIT 1;",
+        "options": {
+          "queryReplacement": "={{ [$('Normalizar').item.json.modelo, $('Normalizar').item.json.zona_lat, $('Normalizar').item.json.zona_lng, $('Normalizar').item.json.fecha, $('Normalizar').item.json.franja, $('Normalizar').item.json.deporte_id] }}"
+        }
+      },
+      "id": "a3",
+      "name": "PG Buscar existente",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [440, 300],
+      "credentials": {
+        "postgres": {
+          "id": "REEMPLAZAR_CRED_POSTGRES",
+          "name": "Postgres EC2 faltauno"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "getAll",
+        "tableId": "informe_pronostico",
+        "returnAll": false,
+        "limit": 1,
+        "filterType": "manual",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "modelo",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalizar').item.json.modelo }}"
+            },
+            {
+              "keyName": "zona_lat",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalizar').item.json.zona_lat }}"
+            },
+            {
+              "keyName": "zona_lng",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalizar').item.json.zona_lng }}"
+            },
+            {
+              "keyName": "fecha",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalizar').item.json.fecha }}"
+            },
+            {
+              "keyName": "franja",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalizar').item.json.franja }}"
+            },
+            {
+              "keyName": "deporte_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalizar').item.json.deporte_id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a4",
+      "name": "SUPA Buscar existente (fallback)",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [440, 480],
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "REEMPLAZAR_CON_ID_CREDENCIAL",
+          "name": "Supabase faltauno"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a5",
+      "name": "¿Existe?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [660, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c2",
+              "leftValue": "={{ $('Normalizar').item.json.action }}",
+              "rightValue": "update",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "c3",
+              "leftValue": "={{ $('Normalizar').item.json.hash_pronostico }}",
+              "rightValue": "={{ $json.hash_pronostico }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            },
+            {
+              "id": "c4",
+              "leftValue": "={{ $('Normalizar').item.json.hash_pronostico }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a6",
+      "name": "¿Actualizar?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [880, 200]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE informe_pronostico SET resumen = $1, datos_ambientales = $2::jsonb, interpretacion_disponible = $3, hash_pronostico = $4 WHERE modelo = $5 AND zona_lat = $6 AND zona_lng = $7 AND fecha = $8 AND franja = $9 AND deporte_id = $10 RETURNING *;",
+        "options": {
+          "queryReplacement": "={{ [$('Normalizar').item.json.resumen, JSON.stringify($('Normalizar').item.json.datos_ambientales), $('Normalizar').item.json.interpretacion_disponible, $('Normalizar').item.json.hash_pronostico, $('Normalizar').item.json.modelo, $('Normalizar').item.json.zona_lat, $('Normalizar').item.json.zona_lng, $('Normalizar').item.json.fecha, $('Normalizar').item.json.franja, $('Normalizar').item.json.deporte_id] }}"
+        }
+      },
+      "id": "a7",
+      "name": "PG Actualizar",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [1100, 120],
+      "credentials": {
+        "postgres": {
+          "id": "REEMPLAZAR_CRED_POSTGRES",
+          "name": "Postgres EC2 faltauno"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "tableId": "informe_pronostico",
+        "filterType": "manual",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "modelo",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalizar').item.json.modelo }}"
+            },
+            {
+              "keyName": "zona_lat",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalizar').item.json.zona_lat }}"
+            },
+            {
+              "keyName": "zona_lng",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalizar').item.json.zona_lng }}"
+            },
+            {
+              "keyName": "fecha",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalizar').item.json.fecha }}"
+            },
+            {
+              "keyName": "franja",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalizar').item.json.franja }}"
+            },
+            {
+              "keyName": "deporte_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalizar').item.json.deporte_id }}"
+            }
+          ]
+        },
+        "dataToSend": "defineBelow",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "resumen",
+              "fieldValue": "={{ $('Normalizar').item.json.resumen }}"
+            },
+            {
+              "fieldId": "datos_ambientales",
+              "fieldValue": "={{ JSON.stringify($('Normalizar').item.json.datos_ambientales) }}"
+            },
+            {
+              "fieldId": "interpretacion_disponible",
+              "fieldValue": "={{ $('Normalizar').item.json.interpretacion_disponible }}"
+            },
+            {
+              "fieldId": "hash_pronostico",
+              "fieldValue": "={{ $('Normalizar').item.json.hash_pronostico }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a8",
+      "name": "SUPA Actualizar (fallback)",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [1100, 260],
+      "credentials": {
+        "supabaseApi": {
+          "id": "REEMPLAZAR_CON_ID_CREDENCIAL",
+          "name": "Supabase faltauno"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO informe_pronostico (zona, fecha, resumen, datos_ambientales, interpretacion_disponible, deporte_id, modelo, zona_lat, zona_lng, franja, hash_pronostico) VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $11) RETURNING *;",
+        "options": {
+          "queryReplacement": "={{ [$('Normalizar').item.json.zona, $('Normalizar').item.json.fecha, $('Normalizar').item.json.resumen, JSON.stringify($('Normalizar').item.json.datos_ambientales), $('Normalizar').item.json.interpretacion_disponible, $('Normalizar').item.json.deporte_id, $('Normalizar').item.json.modelo, $('Normalizar').item.json.zona_lat, $('Normalizar').item.json.zona_lng, $('Normalizar').item.json.franja, $('Normalizar').item.json.hash_pronostico] }}"
+        }
+      },
+      "id": "a9",
+      "name": "PG Crear",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [880, 420],
+      "credentials": {
+        "postgres": {
+          "id": "REEMPLAZAR_CRED_POSTGRES",
+          "name": "Postgres EC2 faltauno"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "informe_pronostico",
+        "dataToSend": "defineBelow",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "zona",
+              "fieldValue": "={{ $('Normalizar').item.json.zona }}"
+            },
+            {
+              "fieldId": "fecha",
+              "fieldValue": "={{ $('Normalizar').item.json.fecha }}"
+            },
+            {
+              "fieldId": "resumen",
+              "fieldValue": "={{ $('Normalizar').item.json.resumen }}"
+            },
+            {
+              "fieldId": "datos_ambientales",
+              "fieldValue": "={{ JSON.stringify($('Normalizar').item.json.datos_ambientales) }}"
+            },
+            {
+              "fieldId": "interpretacion_disponible",
+              "fieldValue": "={{ $('Normalizar').item.json.interpretacion_disponible }}"
+            },
+            {
+              "fieldId": "deporte_id",
+              "fieldValue": "={{ $('Normalizar').item.json.deporte_id }}"
+            },
+            {
+              "fieldId": "modelo",
+              "fieldValue": "={{ $('Normalizar').item.json.modelo }}"
+            },
+            {
+              "fieldId": "zona_lat",
+              "fieldValue": "={{ $('Normalizar').item.json.zona_lat }}"
+            },
+            {
+              "fieldId": "zona_lng",
+              "fieldValue": "={{ $('Normalizar').item.json.zona_lng }}"
+            },
+            {
+              "fieldId": "franja",
+              "fieldValue": "={{ $('Normalizar').item.json.franja }}"
+            },
+            {
+              "fieldId": "hash_pronostico",
+              "fieldValue": "={{ $('Normalizar').item.json.hash_pronostico }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a10",
+      "name": "SUPA Crear (fallback)",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [1100, 560],
+      "credentials": {
+        "supabaseApi": {
+          "id": "REEMPLAZAR_CON_ID_CREDENCIAL",
+          "name": "Supabase faltauno"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a11-a",
+              "name": "accion",
+              "value": "actualizado",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "a11",
+      "name": "Marcar actualizado",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1320, 120]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a12-a",
+              "name": "accion",
+              "value": "creado",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "a12",
+      "name": "Marcar creado",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1320, 420]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a13-a",
+              "name": "accion",
+              "value": "existente",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "a13",
+      "name": "Marcar existente",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1100, 300]
+    }
+  ],
+  "connections": {
+    "Entrada": {
+      "main": [
+        [
+          {
+            "node": "Normalizar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar": {
+      "main": [
+        [
+          {
+            "node": "PG Buscar existente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG Buscar existente": {
+      "main": [
+        [
+          {
+            "node": "¿Existe?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SUPA Buscar existente (fallback)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SUPA Buscar existente (fallback)": {
+      "main": [
+        [
+          {
+            "node": "¿Existe?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Existe?": {
+      "main": [
+        [
+          {
+            "node": "¿Actualizar?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "PG Crear",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Actualizar?": {
+      "main": [
+        [
+          {
+            "node": "PG Actualizar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Marcar existente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG Actualizar": {
+      "main": [
+        [
+          {
+            "node": "Marcar actualizado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SUPA Actualizar (fallback)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SUPA Actualizar (fallback)": {
+      "main": [
+        [
+          {
+            "node": "Marcar actualizado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG Crear": {
+      "main": [
+        [
+          {
+            "node": "Marcar creado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SUPA Crear (fallback)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SUPA Crear (fallback)": {
+      "main": [
+        [
+          {
+            "node": "Marcar creado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "notes": "Igual que A, pero cada lectura y escritura intenta Postgres (EC2) primero. Si ese nodo falla, usa el nodo SUPA equivalente. La salida 'accion' no dice en qué base quedó; eso se ve en la ejecución de cada nodo."
+}

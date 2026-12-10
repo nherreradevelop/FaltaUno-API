@@ -215,7 +215,7 @@ export const esquemaPaginaParticipantes = z.object({
 
 export interface PronosticoDto {
   resumen: string;
-  nivelRecomendado: NivelActividad | null;
+  nivelRecomendado: null;
   interpretacionDisponible: boolean;
   fechaGeneracion: string;
 }
@@ -287,7 +287,8 @@ export function aDetalleActividadDto(detalle: DetalleDeActividad, usuarioId: str
         ? null
         : {
             resumen: pronostico.resumen,
-            nivelRecomendado: pronostico.nivelRecomendado,
+            // El web lo valida como nivel o null; el nivel recomendado todavía no se calcula.
+            nivelRecomendado: null,
             interpretacionDisponible: pronostico.interpretacionDisponible,
             fechaGeneracion: pronostico.fechaGeneracion.toISOString(),
           },

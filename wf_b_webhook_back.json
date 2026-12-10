@@ -1,0 +1,78 @@
+{
+  "name": "FaltaUno - B webhook back (pronóstico de actividad)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "pronostico",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b-1",
+      "name": "Webhook back",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 300],
+      "webhookId": "REEMPLAZAR-UUID-WEBHOOK"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "REEMPLAZAR_ID_WF_P",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "id": "b-2",
+      "name": "Ejecutar P (pronóstico)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "allIncomingItems",
+        "options": {}
+      },
+      "id": "b-3",
+      "name": "Responder al back",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [480, 300]
+    }
+  ],
+  "connections": {
+    "Webhook back": {
+      "main": [
+        [
+          {
+            "node": "Ejecutar P (pronóstico)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecutar P (pronóstico)": {
+      "main": [
+        [
+          {
+            "node": "Responder al back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "notes": "Recibe el body del back: {action: create|update, deporte, latitud, longitud, fechaHoraInicio}. Como el nodo Webhook pasa el body dentro de $json.body, P lo lee automáticamente. Devuelve la fila de A con accion creado|actualizado|existente."
+}

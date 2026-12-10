@@ -1,0 +1,40 @@
+[
+  {
+    "zona": "La Paloma",
+    "fecha": "2026-12-10",
+    "modelo": "modelo_prueba_v1",
+    "zona_lat": -34.6625,
+    "zona_lng": -54.1571,
+    "franja": "manana",
+    "deporte_id": 1,
+    "resumen": "Viento moderado del sur, sin lluvia, condiciones aptas para navegar.",
+    "datos_ambientales": {
+      "viento_kmh": 18,
+      "rafagas_kmh": 27,
+      "direccion_viento": "S",
+      "temperatura_c": 19,
+      "probabilidad_lluvia": 5
+    },
+    "interpretacion_disponible": true,
+    "hash_pronostico": "prueba-0001"
+  },
+  {
+    "zona": "La Paloma",
+    "fecha": "2026-12-10",
+    "modelo": "modelo_prueba_v1",
+    "zona_lat": -34.6625,
+    "zona_lng": -54.1571,
+    "franja": "tarde",
+    "deporte_id": 1,
+    "resumen": "Viento fuerte del suroeste, rachas altas por la tarde.",
+    "datos_ambientales": {
+      "viento_kmh": 31,
+      "rafagas_kmh": 46,
+      "direccion_viento": "SO",
+      "temperatura_c": 22,
+      "probabilidad_lluvia": 15
+    },
+    "interpretacion_disponible": true,
+    "hash_pronostico": "prueba-0002"
+  }
+]

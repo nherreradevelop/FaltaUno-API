@@ -156,14 +156,17 @@ describe('CU10 servicio', () => {
     jest.mocked(repo.buscarCreada).mockResolvedValue(respuesta);
     expect(
       await servicio.crear(USUARIO_ACTIVIDAD, 'clave', datosActividad({ fechaHoraInicio: '2020-01-01T00:00:00Z' }), 'token'),
-    ).toEqual(respuesta);
+    ).toEqual({ ...respuesta, pronostico: null });
     expect(dependencias.mapas.resolver).not.toHaveBeenCalled();
   });
   it('RNF-10: el segundo envío concurrente encuentra el resultado después del bloqueo', async () => {
     const { servicio, repo } = preparar();
     const respuesta = aActividadCreada('actividad-1', datosActividad());
     jest.mocked(repo.buscarCreada).mockResolvedValueOnce(null).mockResolvedValueOnce(respuesta);
-    expect(await servicio.crear(USUARIO_ACTIVIDAD, 'clave', datosActividad(), 'token')).toEqual(respuesta);
+    expect(await servicio.crear(USUARIO_ACTIVIDAD, 'clave', datosActividad(), 'token')).toEqual({
+      ...respuesta,
+      pronostico: null,
+    });
     expect(repo.crear).not.toHaveBeenCalled();
   });
   it('E1: rechaza un deporte inactivo sin escritura', async () => {
