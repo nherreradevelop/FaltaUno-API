@@ -1,0 +1,132 @@
+{
+  "updatedAt": "2026-12-10T01:24:25.749Z",
+  "createdAt": "2026-12-10T00:44:57.119Z",
+  "id": "A0Z6XAONX8R6yF9v",
+  "name": "FaltaUno - B webhook back (pronóstico de actividad)",
+  "description": null,
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "pronostico",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "f6ccba62-af8e-4efb-bc76-d64bd9bd68b5",
+      "name": "Webhook back",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -240,
+        16
+      ],
+      "webhookId": "REEMPLAZAR-UUID-WEBHOOK"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "OXsY8XFOdHSX8qn5",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/OXsY8XFOdHSX8qn5",
+          "cachedResultName": "FaltaUno - P pronóstico por actividad"
+        },
+        "workflowInputs": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "id": "6a8c6eac-b374-481e-b179-c149666c5f56",
+      "name": "Ejecutar P (pronóstico)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "allIncomingItems",
+        "options": {}
+      },
+      "id": "8d8ccdfc-66eb-4083-ba20-caeddc17938e",
+      "name": "Responder al back",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        16
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook back": {
+      "main": [
+        [
+          {
+            "node": "Ejecutar P (pronóstico)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecutar P (pronóstico)": {
+      "main": [
+        [
+          {
+            "node": "Responder al back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "staticData": null,
+  "meta": null,
+  "nodeGroups": [],
+  "pinData": {},
+  "versionId": "3c90547f-16b0-40fe-a9a6-35b7544f8fe9",
+  "activeVersionId": "3c90547f-16b0-40fe-a9a6-35b7544f8fe9",
+  "versionCounter": 5,
+  "triggerCount": 1,
+  "sourceWorkflowId": null,
+  "tags": [],
+  "shared": [
+    {
+      "updatedAt": "2026-12-10T00:44:57.119Z",
+      "createdAt": "2026-12-10T00:44:57.119Z",
+      "role": "workflow:owner",
+      "workflowId": "A0Z6XAONX8R6yF9v",
+      "projectId": "pFl3Zq9qJR83iliG",
+      "project": {
+        "updatedAt": "2026-12-05T19:08:30.630Z",
+        "createdAt": "2026-12-05T19:04:53.342Z",
+        "id": "pFl3Zq9qJR83iliG",
+        "name": "Falta Uno <armanelian@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "0136c0d1-1c02-452c-a050-072455b5daac"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": "Version 3c90547f",
+    "description": ""
+  }
+}

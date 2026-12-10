@@ -1,0 +1,62 @@
+{
+  "name": "Supabase - guardar resultados (faltauno)",
+  "nodes": [
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Mapea el resultado de n8n a las columnas de public.informe_pronostico.\n// Supone que el item de entrada trae estos campos; ajustar si el workflow usa otros nombres.\nconst j = $input.item.json;\nreturn {\n  json: {\n    zona: j.zona,\n    fecha: j.fecha,\n    resumen: j.resumen ?? null,\n    datos_ambientales: j.datos_ambientales ?? {},\n    interpretacion_disponible: j.interpretacion_disponible ?? true,\n    deporte_id: j.deporte_id,\n    modelo: j.modelo,\n    zona_lat: j.zona_lat,\n    zona_lng: j.zona_lng,\n    franja: j.franja,\n    hash_pronostico: j.hash_pronostico ?? null\n  }\n};"
+      },
+      "id": "mapear-informe",
+      "name": "Mapear a informe_pronostico",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/informe_pronostico",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "apikey", "value": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}" },
+            { "name": "Authorization", "value": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}" },
+            { "name": "Prefer", "value": "return=representation" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "supabase-insert-informe",
+      "name": "Supabase - insert informe_pronostico",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300],
+      "onError": "continueErrorOutput",
+      "notes": "Salida de error: registrar el fallo. Requiere env SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY en n8n (no pegar la key en el nodo)."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Rama de error: deja el payload y el motivo para reintentar después.\n// Pendiente: tabla sync_failures (aún no existe en Supabase).\nconst err = $input.item.json.error ?? $input.item.json;\nreturn { json: { destino: 'postgres_ec2', estado: 'pendiente', error: String(err.message ?? err), payload: $('Mapear a informe_pronostico').item.json, fecha_fallo: new Date().toISOString() } };"
+      },
+      "id": "registrar-fallo",
+      "name": "Registrar fallo (pendiente de tabla)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 480]
+    }
+  ],
+  "connections": {
+    "Mapear a informe_pronostico": {
+      "main": [[{ "node": "Supabase - insert informe_pronostico", "type": "main", "index": 0 }]]
+    },
+    "Supabase - insert informe_pronostico": {
+      "main": [[], [{ "node": "Registrar fallo (pendiente de tabla)", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" }
+}

@@ -1,0 +1,142 @@
+{
+  "updatedAt": "2026-12-10T00:50:17.534Z",
+  "createdAt": "2026-12-10T00:46:44.367Z",
+  "id": "vkhdGiU8TYMT6Tur",
+  "name": "FaltaUno - C schedule 12h (refresco de pronósticos)",
+  "description": null,
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 12
+            }
+          ]
+        }
+      },
+      "id": "69adb1a4-68a3-4ccd-a811-7428e668b174",
+      "name": "Cada 12h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -224,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Genera las actividades de referencia para refrescar: zona x deporte x día x franja.\n// TODO: completar ZONAS (lat/lng de cada zona) y revisar DEPORTES.\nconst ZONAS = [\n  { zona: 'La Paloma', lat: -34.6625, lng: -54.1571 },\n];\nconst DEPORTES = ['Surf', 'Trekking', 'Ciclismo', 'Básquetbol', 'Vóley playa', 'Fútbol', 'Running'];\nconst DIAS = 3; // hoy + 2 días\n// Hora representativa de cada franja (hora local de Montevideo)\nconst HORA_FRANJA = { manana: '09', tarde: '15', noche: '20' };\n\n// Fecha local de Montevideo (UTC-3, sin horario de verano)\nconst ahora = new Date(Date.now() - 3 * 3600 * 1000);\nconst out = [];\nfor (const z of ZONAS) {\n  for (const deporte of DEPORTES) {\n    for (let i = 0; i < DIAS; i++) {\n      const fecha = new Date(ahora.getTime() + i * 86400000).toISOString().slice(0, 10);\n      for (const [franja, hora] of Object.entries(HORA_FRANJA)) {\n        out.push({\n          json: {\n            action: 'update',\n            zona: z.zona,\n            deporte,\n            latitud: z.lat,\n            longitud: z.lng,\n            fechaHoraInicio: `${fecha}T${hora}:00-03:00`,\n          },\n        });\n      }\n    }\n  }\n}\nreturn out;\n"
+      },
+      "id": "75966852-3cd7-4e7e-8d1d-89b27c492fb0",
+      "name": "Combinaciones a refrescar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        16,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "OXsY8XFOdHSX8qn5",
+          "mode": "id",
+          "cachedResultUrl": "/workflow/OXsY8XFOdHSX8qn5"
+        },
+        "workflowInputs": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "id": "42e7e8f4-ec3c-4817-8c0f-a6d5562ef187",
+      "name": "Ejecutar P (update)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        16
+      ]
+    }
+  ],
+  "connections": {
+    "Cada 12h": {
+      "main": [
+        [
+          {
+            "node": "Combinaciones a refrescar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combinaciones a refrescar": {
+      "main": [
+        [
+          {
+            "node": "Ejecutar P (update)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "staticData": {
+    "node:Cada 12h": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        "hours:12"
+      ]
+    }
+  },
+  "meta": null,
+  "nodeGroups": [],
+  "pinData": {},
+  "versionId": "c28095de-0d93-40bb-a781-59f048dcd491",
+  "activeVersionId": "c28095de-0d93-40bb-a781-59f048dcd491",
+  "versionCounter": 4,
+  "triggerCount": 1,
+  "sourceWorkflowId": null,
+  "tags": [],
+  "shared": [
+    {
+      "updatedAt": "2026-12-10T00:46:44.367Z",
+      "createdAt": "2026-12-10T00:46:44.367Z",
+      "role": "workflow:owner",
+      "workflowId": "vkhdGiU8TYMT6Tur",
+      "projectId": "pFl3Zq9qJR83iliG",
+      "project": {
+        "updatedAt": "2026-12-05T19:08:30.630Z",
+        "createdAt": "2026-12-05T19:04:53.342Z",
+        "id": "pFl3Zq9qJR83iliG",
+        "name": "Falta Uno <armanelian@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "0136c0d1-1c02-452c-a050-072455b5daac"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": "Version c28095de",
+    "description": ""
+  }
+}

@@ -40,6 +40,9 @@ const esquemaEnv = z.object({
   ACTIVIDAD_DESTINO_PROVISIONAL_LNG: z.string().trim().min(1).pipe(z.coerce.number().min(-180).max(180)),
   ACTIVIDAD_DESTINO_PROVISIONAL_DEPARTAMENTO: z.string().trim().min(1).max(30),
   IDEMPOTENCIA_HORAS: z.coerce.number().int().positive().default(24),
+  // CU15: webhook del workflow B en n8n que devuelve el pronóstico al crear una actividad. Vacío = desactivado.
+  N8N_PRONOSTICO_URL: z.string().trim().default(''),
+  N8N_PRONOSTICO_TIMEOUT_MS: z.coerce.number().int().positive().default(20000),
   GOOGLE_MAPS_API_KEY: z.string().default(''),
   GOOGLE_MAPS_TIMEOUT_MS: z.coerce.number().int().positive().default(8000),
   LIMITE_MAPAS_SOLICITUDES_MINUTO: z.coerce.number().int().positive().default(60),

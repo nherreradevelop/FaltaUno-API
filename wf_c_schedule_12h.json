@@ -1,0 +1,81 @@
+{
+  "name": "FaltaUno - C schedule 12h (refresco de pronósticos)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 12
+            }
+          ]
+        }
+      },
+      "id": "c-1",
+      "name": "Cada 12h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Genera las actividades de referencia para refrescar: zona x deporte x día x franja.\n// TODO: completar ZONAS (lat/lng de cada zona) y revisar DEPORTES.\nconst ZONAS = [\n  { zona: 'La Paloma', lat: -34.6625, lng: -54.1571 },\n];\nconst DEPORTES = ['Surf', 'Trekking', 'Ciclismo', 'Básquetbol', 'Vóley playa', 'Fútbol', 'Running'];\nconst DIAS = 3; // hoy + 2 días\n// Hora representativa de cada franja (hora local de Montevideo)\nconst HORA_FRANJA = { manana: '09', tarde: '15', noche: '20' };\n\n// Fecha local de Montevideo (UTC-3, sin horario de verano)\nconst ahora = new Date(Date.now() - 3 * 3600 * 1000);\nconst out = [];\nfor (const z of ZONAS) {\n  for (const deporte of DEPORTES) {\n    for (let i = 0; i < DIAS; i++) {\n      const fecha = new Date(ahora.getTime() + i * 86400000).toISOString().slice(0, 10);\n      for (const [franja, hora] of Object.entries(HORA_FRANJA)) {\n        out.push({\n          json: {\n            action: 'update',\n            zona: z.zona,\n            deporte,\n            latitud: z.lat,\n            longitud: z.lng,\n            fechaHoraInicio: `${fecha}T${hora}:00-03:00`,\n          },\n        });\n      }\n    }\n  }\n}\nreturn out;\n",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "c-2",
+      "name": "Combinaciones a refrescar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "REEMPLAZAR_ID_WF_P",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "id": "c-3",
+      "name": "Ejecutar P (update)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [440, 300]
+    }
+  ],
+  "connections": {
+    "Cada 12h": {
+      "main": [
+        [
+          {
+            "node": "Combinaciones a refrescar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combinaciones a refrescar": {
+      "main": [
+        [
+          {
+            "node": "Ejecutar P (update)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "notes": "Cada 12h arma zona x deporte x 3 días x 3 franjas y ejecuta P con action=update. A solo escribe cuando cambia hash_pronostico. Completar ZONAS en el nodo Combinaciones."
+}

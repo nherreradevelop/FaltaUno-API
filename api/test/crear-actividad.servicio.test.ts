@@ -159,7 +159,7 @@ describe('CU10 servicio', () => {
     jest.mocked(repo.buscarCreada).mockResolvedValue(respuesta);
     expect(
       await servicio.crear(USUARIO_ACTIVIDAD, 'clave', datosActividad({ fechaHoraInicio: '2020-01-01T00:00:00Z' }), 'token'),
-    ).toEqual(respuesta);
+    ).toEqual({ ...respuesta, pronostico: null });
     expect(dependencias.mapas.resolver).not.toHaveBeenCalled();
     expect(emitir).not.toHaveBeenCalled();
   });
@@ -168,7 +168,10 @@ describe('CU10 servicio', () => {
     const emitir = jest.spyOn(dependencias.eventos.actividadCreada, 'notificar');
     const respuesta = aActividadCreada('actividad-1', datosActividad());
     jest.mocked(repo.buscarCreada).mockResolvedValueOnce(null).mockResolvedValueOnce(respuesta);
-    expect(await servicio.crear(USUARIO_ACTIVIDAD, 'clave', datosActividad(), 'token')).toEqual(respuesta);
+    expect(await servicio.crear(USUARIO_ACTIVIDAD, 'clave', datosActividad(), 'token')).toEqual({
+      ...respuesta,
+      pronostico: null,
+    });
     expect(repo.crear).not.toHaveBeenCalled();
     expect(emitir).not.toHaveBeenCalled();
   });

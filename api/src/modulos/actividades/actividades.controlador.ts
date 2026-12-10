@@ -17,6 +17,7 @@ import {
 import { actividadNoDisponible, type ActividadesServicio } from './actividades.servicio';
 import type { CrearActividadServicio } from './crear-actividad.servicio';
 import type { UnirseActividadServicio } from './unirse-actividad.servicio';
+import type { PronosticoServicio } from '../pronostico/pronostico.servicio';
 
 /**
  * HTTP ↔ servicios de actividades: búsqueda y detalle (CU08, CU09), alta (CU10) e incorporación (CU11).
@@ -27,7 +28,20 @@ export class ActividadesControlador {
     private readonly servicio: ActividadesServicio,
     private readonly creacion: CrearActividadServicio,
     private readonly incorporacion: UnirseActividadServicio,
+    private readonly pronostico?: Pick<PronosticoServicio, 'obtenerParaActividad'>,
   ) {}
+
+  /** GET /api/actividades/:id/pronostico – CU15: 'pendiente' mientras n8n no terminó de generarlo. */
+  pronosticoDeActividad = async (req: Request, res: Response): Promise<void> => {
+    const actividadId = leerIdDeActividad(req);
+    if (!this.pronostico) {
+      res.json({ estado: 'pendiente' });
+      return;
+    }
+    const estado = await this.pronostico.obtenerParaActividad(actividadId);
+    if (!estado) throw actividadNoDisponible();
+    res.json(estado);
+  };
 
   /** GET /api/actividades?deportes=1,3&departamentos=Rocha&niveles=intermedio&franjas=manana&desde=…&hasta=…&cupoMaximo=6&lat=…&lng=…&pagina=1 – CU08. */
   buscar = async (req: Request, res: Response): Promise<void> => {

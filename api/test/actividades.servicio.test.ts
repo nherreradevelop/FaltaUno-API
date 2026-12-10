@@ -24,7 +24,6 @@ const PUNTO_DE_JUAN = { direccion: 'Tres Cruces, Montevideo', lat: -34.894, lng:
 
 const PRONOSTICO = {
   resumen: 'Olas ordenadas por la mañana.',
-  nivelRecomendado: 'intermedio' as const,
   interpretacionDisponible: true,
   fechaGeneracion: new Date('2026-11-05T09:00:00.000Z'),
 };
@@ -99,7 +98,6 @@ describe('CU09 – Detalle de actividad', () => {
       costoEstimadoCentesimos: 120000,
       pronostico: {
         resumen: 'Olas ordenadas por la mañana.',
-        nivelRecomendado: 'intermedio',
         interpretacionDisponible: true,
         fechaGeneracion: '2026-11-05T09:00:00.000Z',
       },

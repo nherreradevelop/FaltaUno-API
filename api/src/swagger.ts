@@ -159,7 +159,6 @@ export const documentoSwagger = {
             description: 'null si no hay información ambiental disponible.',
             properties: {
               resumen: { type: 'string' },
-              nivelRecomendado: { type: 'string', nullable: true, enum: ['principiante', 'intermedio', 'avanzado'] },
               interpretacionDisponible: { type: 'boolean' },
               fechaGeneracion: { type: 'string', format: 'date-time' },
             },

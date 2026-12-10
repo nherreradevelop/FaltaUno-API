@@ -1,0 +1,653 @@
+{
+  "updatedAt": "2026-12-10T01:01:58.371Z",
+  "createdAt": "2026-12-10T00:29:36.508Z",
+  "id": "OxTxKEHIB1yPtXpD",
+  "name": "FaltaUno - A núcleo upsert (Postgres primero, Supabase fallback)",
+  "description": null,
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "79a8aeae-0e1a-45ef-bd0e-df92044d5b9b",
+      "name": "Entrada",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        -432,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Valida y normaliza el item de entrada (action: create | update).\nconst j = $json;\nconst action = String(j.action ?? 'create').toLowerCase();\nif (!['create', 'update'].includes(action)) throw new Error('action inválida: ' + j.action);\n\nconst FRANJAS = ['manana', 'tarde', 'noche'];\nconst fecha = String(j.fecha ?? '').slice(0, 10);\nconst franja = String(j.franja ?? '').toLowerCase();\n\nconst faltan = [];\nif (!j.zona) faltan.push('zona');\nif (!/^\\d{4}-\\d{2}-\\d{2}$/.test(fecha)) faltan.push('fecha');\nif (!j.modelo) faltan.push('modelo');\nif (!FRANJAS.includes(franja)) faltan.push('franja');\nif (j.deporte_id == null) faltan.push('deporte_id');\nif (j.zona_lat == null || j.zona_lng == null) faltan.push('zona_lat/zona_lng');\nif (faltan.length) throw new Error('Item inválido: ' + faltan.join(', '));\n\nreturn {\n  json: {\n    action,\n    zona: String(j.zona),\n    fecha,\n    resumen: j.resumen ?? null,\n    datos_ambientales: j.datos_ambientales ?? {},\n    interpretacion_disponible: j.interpretacion_disponible ?? true,\n    deporte_id: Number(j.deporte_id),\n    modelo: String(j.modelo),\n    zona_lat: Number(j.zona_lat),\n    zona_lng: Number(j.zona_lng),\n    franja,\n    hash_pronostico: j.hash_pronostico ?? null,\n  },\n};\n"
+      },
+      "id": "94f5a282-e696-4ddc-b642-b52183278321",
+      "name": "Normalizar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -208,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM informe_pronostico WHERE modelo = $1 AND zona_lat = $2 AND zona_lng = $3 AND fecha = $4 AND franja = $5 AND deporte_id = $6 LIMIT 1;",
+        "options": {
+          "queryReplacement": "={{ [$('Normalizar').item.json.modelo, $('Normalizar').item.json.zona_lat, $('Normalizar').item.json.zona_lng, $('Normalizar').item.json.fecha, $('Normalizar').item.json.franja, $('Normalizar').item.json.deporte_id] }}"
+        }
+      },
+      "id": "028047db-b645-4ca1-ad07-274d6b12bc4f",
+      "name": "PG Buscar existente",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        16,
+        112
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "LsU6tG5Nots7OPXW",
+          "name": "Postgres account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "informe_pronostico",
+        "limit": 1,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "modelo",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalizar').item.json.modelo }}"
+            },
+            {
+              "keyName": "zona_lat",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalizar').item.json.zona_lat }}"
+            },
+            {
+              "keyName": "zona_lng",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalizar').item.json.zona_lng }}"
+            },
+            {
+              "keyName": "fecha",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalizar').item.json.fecha }}"
+            },
+            {
+              "keyName": "franja",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalizar').item.json.franja }}"
+            },
+            {
+              "keyName": "deporte_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalizar').item.json.deporte_id }}"
+            }
+          ]
+        }
+      },
+      "id": "8e47efd2-2dcf-4b45-8626-e49d6c380863",
+      "name": "SUPA Buscar existente (fallback)",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        304,
+        208
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "MLJSZrL9OJbWgUds",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a15585c1-5a9f-417a-b940-be54501bad65",
+      "name": "¿Existe?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        592,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "c2",
+              "leftValue": "={{ $('Normalizar').item.json.action }}",
+              "rightValue": "update",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "c3",
+              "leftValue": "={{ $('Normalizar').item.json.hash_pronostico }}",
+              "rightValue": "={{ $json.hash_pronostico }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            },
+            {
+              "id": "c4",
+              "leftValue": "={{ $('Normalizar').item.json.hash_pronostico }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "8939e88f-bf78-4d38-bd7b-cafba8d9a682",
+      "name": "¿Actualizar?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        960,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE informe_pronostico SET resumen = $1, datos_ambientales = $2::jsonb, interpretacion_disponible = $3, hash_pronostico = $4 WHERE modelo = $5 AND zona_lat = $6 AND zona_lng = $7 AND fecha = $8 AND franja = $9 AND deporte_id = $10 RETURNING *;",
+        "options": {
+          "queryReplacement": "={{ [$('Normalizar').item.json.resumen, JSON.stringify($('Normalizar').item.json.datos_ambientales), $('Normalizar').item.json.interpretacion_disponible, $('Normalizar').item.json.hash_pronostico, $('Normalizar').item.json.modelo, $('Normalizar').item.json.zona_lat, $('Normalizar').item.json.zona_lng, $('Normalizar').item.json.fecha, $('Normalizar').item.json.franja, $('Normalizar').item.json.deporte_id] }}"
+        }
+      },
+      "id": "02443eaa-feaf-428d-9f86-cda8769833e1",
+      "name": "PG Actualizar",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1152,
+        -288
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "LsU6tG5Nots7OPXW",
+          "name": "Postgres account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "informe_pronostico",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "modelo",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalizar').item.json.modelo }}"
+            },
+            {
+              "keyName": "zona_lat",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalizar').item.json.zona_lat }}"
+            },
+            {
+              "keyName": "zona_lng",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalizar').item.json.zona_lng }}"
+            },
+            {
+              "keyName": "fecha",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalizar').item.json.fecha }}"
+            },
+            {
+              "keyName": "franja",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalizar').item.json.franja }}"
+            },
+            {
+              "keyName": "deporte_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalizar').item.json.deporte_id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "resumen",
+              "fieldValue": "={{ $('Normalizar').item.json.resumen }}"
+            },
+            {
+              "fieldId": "datos_ambientales",
+              "fieldValue": "={{ JSON.stringify($('Normalizar').item.json.datos_ambientales) }}"
+            },
+            {
+              "fieldId": "interpretacion_disponible",
+              "fieldValue": "={{ $('Normalizar').item.json.interpretacion_disponible }}"
+            },
+            {
+              "fieldId": "hash_pronostico",
+              "fieldValue": "={{ $('Normalizar').item.json.hash_pronostico }}"
+            }
+          ]
+        }
+      },
+      "id": "9e6dc9ab-1ecf-40f5-9605-f5d5eac445c8",
+      "name": "SUPA Actualizar (fallback)",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1408,
+        -192
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "MLJSZrL9OJbWgUds",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO informe_pronostico (zona, fecha, resumen, datos_ambientales, interpretacion_disponible, deporte_id, modelo, zona_lat, zona_lng, franja, hash_pronostico) VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $11) RETURNING *;",
+        "options": {
+          "queryReplacement": "={{ [$('Normalizar').item.json.zona, $('Normalizar').item.json.fecha, $('Normalizar').item.json.resumen, JSON.stringify($('Normalizar').item.json.datos_ambientales), $('Normalizar').item.json.interpretacion_disponible, $('Normalizar').item.json.deporte_id, $('Normalizar').item.json.modelo, $('Normalizar').item.json.zona_lat, $('Normalizar').item.json.zona_lng, $('Normalizar').item.json.franja, $('Normalizar').item.json.hash_pronostico] }}"
+        }
+      },
+      "id": "946661e1-e3a1-4cf5-8a0c-47d1cd11ad06",
+      "name": "PG Crear",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        960,
+        192
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "LsU6tG5Nots7OPXW",
+          "name": "Postgres account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "tableId": "informe_pronostico",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "zona",
+              "fieldValue": "={{ $('Normalizar').item.json.zona }}"
+            },
+            {
+              "fieldId": "fecha",
+              "fieldValue": "={{ $('Normalizar').item.json.fecha }}"
+            },
+            {
+              "fieldId": "resumen",
+              "fieldValue": "={{ $('Normalizar').item.json.resumen }}"
+            },
+            {
+              "fieldId": "datos_ambientales",
+              "fieldValue": "={{ JSON.stringify($('Normalizar').item.json.datos_ambientales) }}"
+            },
+            {
+              "fieldId": "interpretacion_disponible",
+              "fieldValue": "={{ $('Normalizar').item.json.interpretacion_disponible }}"
+            },
+            {
+              "fieldId": "deporte_id",
+              "fieldValue": "={{ $('Normalizar').item.json.deporte_id }}"
+            },
+            {
+              "fieldId": "modelo",
+              "fieldValue": "={{ $('Normalizar').item.json.modelo }}"
+            },
+            {
+              "fieldId": "zona_lat",
+              "fieldValue": "={{ $('Normalizar').item.json.zona_lat }}"
+            },
+            {
+              "fieldId": "zona_lng",
+              "fieldValue": "={{ $('Normalizar').item.json.zona_lng }}"
+            },
+            {
+              "fieldId": "franja",
+              "fieldValue": "={{ $('Normalizar').item.json.franja }}"
+            },
+            {
+              "fieldId": "hash_pronostico",
+              "fieldValue": "={{ $('Normalizar').item.json.hash_pronostico }}"
+            }
+          ]
+        }
+      },
+      "id": "6531079d-4450-4fc4-a8e5-a1973a0e33d1",
+      "name": "SUPA Crear (fallback)",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1232,
+        336
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "MLJSZrL9OJbWgUds",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a11-a",
+              "name": "accion",
+              "value": "actualizado",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "50be9d2f-b53e-43ea-ae7e-a223bb1a9059",
+      "name": "Marcar actualizado",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1680,
+        -304
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a12-a",
+              "name": "accion",
+              "value": "creado",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "ab072d01-8dfe-47ab-910e-23442a8d8ee2",
+      "name": "Marcar creado",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1520,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a13-a",
+              "name": "accion",
+              "value": "existente",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "aaaa7803-258e-4e84-bd93-ada785fbaa67",
+      "name": "Marcar existente",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1152,
+        48
+      ]
+    }
+  ],
+  "connections": {
+    "Entrada": {
+      "main": [
+        [
+          {
+            "node": "Normalizar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar": {
+      "main": [
+        [
+          {
+            "node": "PG Buscar existente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG Buscar existente": {
+      "main": [
+        [
+          {
+            "node": "¿Existe?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SUPA Buscar existente (fallback)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SUPA Buscar existente (fallback)": {
+      "main": [
+        [
+          {
+            "node": "¿Existe?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Existe?": {
+      "main": [
+        [
+          {
+            "node": "¿Actualizar?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "PG Crear",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Actualizar?": {
+      "main": [
+        [
+          {
+            "node": "PG Actualizar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Marcar existente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG Actualizar": {
+      "main": [
+        [
+          {
+            "node": "Marcar actualizado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SUPA Actualizar (fallback)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SUPA Actualizar (fallback)": {
+      "main": [
+        [
+          {
+            "node": "Marcar actualizado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG Crear": {
+      "main": [
+        [
+          {
+            "node": "Marcar creado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SUPA Crear (fallback)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SUPA Crear (fallback)": {
+      "main": [
+        [
+          {
+            "node": "Marcar creado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "staticData": null,
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": [],
+  "pinData": {},
+  "versionId": "d19661e9-f18c-469c-8706-a6e3e5371f5e",
+  "activeVersionId": "d19661e9-f18c-469c-8706-a6e3e5371f5e",
+  "versionCounter": 23,
+  "triggerCount": 0,
+  "sourceWorkflowId": null,
+  "tags": [],
+  "shared": [
+    {
+      "updatedAt": "2026-12-10T00:29:36.508Z",
+      "createdAt": "2026-12-10T00:29:36.508Z",
+      "role": "workflow:owner",
+      "workflowId": "OxTxKEHIB1yPtXpD",
+      "projectId": "pFl3Zq9qJR83iliG",
+      "project": {
+        "updatedAt": "2026-12-05T19:08:30.630Z",
+        "createdAt": "2026-12-05T19:04:53.342Z",
+        "id": "pFl3Zq9qJR83iliG",
+        "name": "Falta Uno <armanelian@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "0136c0d1-1c02-452c-a050-072455b5daac"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": "Version d19661e9",
+    "description": ""
+  }
+}

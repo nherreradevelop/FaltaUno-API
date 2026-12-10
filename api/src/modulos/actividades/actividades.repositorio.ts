@@ -133,8 +133,6 @@ export interface OrganizadorDeActividad {
 /** CU09 FP paso 2: información ambiental disponible (la genera el flujo de n8n del CU15). */
 export interface PronosticoDeActividad {
   resumen: string;
-  /** null si el agente de IA no pudo interpretar las condiciones (CU15 E2 y ER4). */
-  nivelRecomendado: NivelActividad | null;
   interpretacionDisponible: boolean;
   fechaGeneracion: Date;
 }
@@ -194,7 +192,6 @@ interface FilaDetalle {
   organizador_nombre: string | null;
   organizador_foto_url: string | null;
   pronostico_resumen: string | null;
-  pronostico_nivel_recomendado: NivelActividad | null;
   pronostico_interpretacion_disponible: boolean | null;
   pronostico_fecha_generacion: Date | null;
   participa: boolean;
@@ -307,7 +304,7 @@ export class ActividadesRepositorio {
               a.descripcion, a.origen_direccion, a.origen_lat, a.origen_lng, a.destino_direccion, a.destino_lat,
               a.destino_lng, a.departamento, a.cupo_maximo, a.costo_estimado, a.organizador_id,
               o.nombre AS organizador_nombre, o.foto_url AS organizador_foto_url,
-              ip.resumen AS pronostico_resumen, ip.nivel_recomendado AS pronostico_nivel_recomendado,
+              ip.resumen AS pronostico_resumen,
               ip.interpretacion_disponible AS pronostico_interpretacion_disponible,
               ip.fecha_generacion AS pronostico_fecha_generacion,
               (SELECT count(*) FROM participacion p WHERE p.actividad_id = a.id)
@@ -318,7 +315,7 @@ export class ActividadesRepositorio {
        FROM actividad a
        JOIN deporte d ON d.id = a.deporte_id
        LEFT JOIN usuario o ON o.id = a.organizador_id AND o.estado = 'activo'
-       LEFT JOIN informe_pronostico ip ON ip.actividad_id = a.id
+       LEFT JOIN informe_pronostico ip ON ip.id = a.informe_pronostico_id
        WHERE a.id = $1`,
       [actividadId, usuarioId],
     );
@@ -742,7 +739,6 @@ function aPronostico(fila: FilaDetalle): PronosticoDeActividad | null {
   }
   return {
     resumen: fila.pronostico_resumen,
-    nivelRecomendado: fila.pronostico_nivel_recomendado,
     interpretacionDisponible: fila.pronostico_interpretacion_disponible ?? false,
     fechaGeneracion: fila.pronostico_fecha_generacion,
   };

@@ -1,0 +1,59 @@
+{
+  "name": "Supabase - guardar informe_pronostico (faltauno)",
+  "nodes": [
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Normaliza el item de entrada a las columnas de public.informe_pronostico.\n// Campos de entrada esperados: zona, fecha, modelo, zona_lat, zona_lng, franja, deporte_id.\n// Opcionales: resumen, datos_ambientales, interpretacion_disponible, hash_pronostico.\nconst j = $json;\n\nconst FRANJAS = ['manana', 'tarde', 'noche'];\nconst fecha = String(j.fecha ?? '').slice(0, 10); // YYYY-MM-DD\nconst franja = String(j.franja ?? '').toLowerCase();\n\nconst faltan = [];\nif (!j.zona) faltan.push('zona');\nif (!/^\\d{4}-\\d{2}-\\d{2}$/.test(fecha)) faltan.push('fecha (YYYY-MM-DD)');\nif (!j.modelo) faltan.push('modelo');\nif (!FRANJAS.includes(franja)) faltan.push('franja (manana|tarde|noche)');\nif (j.deporte_id == null) faltan.push('deporte_id');\nif (j.zona_lat == null || j.zona_lng == null) faltan.push('zona_lat/zona_lng');\nif (faltan.length) {\n  throw new Error('Item inválido, faltan o son incorrectos: ' + faltan.join(', '));\n}\n\nreturn {\n  json: {\n    zona: String(j.zona),\n    fecha,\n    resumen: j.resumen ?? null,\n    datos_ambientales: j.datos_ambientales ?? {},\n    interpretacion_disponible: j.interpretacion_disponible ?? true,\n    deporte_id: Number(j.deporte_id),\n    modelo: String(j.modelo),\n    zona_lat: Number(j.zona_lat),\n    zona_lng: Number(j.zona_lng),\n    franja,\n    hash_pronostico: j.hash_pronostico ?? null\n  }\n};"
+      },
+      "id": "5b1e2c3d-0002-4a00-9000-000000000001",
+      "name": "Code - normalizar informe",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [400, 300]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "informe_pronostico",
+        "dataToSend": "defineBelow",
+        "fieldsUi": {
+          "fieldValues": [
+            { "fieldId": "zona", "fieldValue": "={{ $json.zona }}" },
+            { "fieldId": "fecha", "fieldValue": "={{ $json.fecha }}" },
+            { "fieldId": "resumen", "fieldValue": "={{ $json.resumen }}" },
+            { "fieldId": "datos_ambientales", "fieldValue": "={{ JSON.stringify($json.datos_ambientales) }}" },
+            { "fieldId": "interpretacion_disponible", "fieldValue": "={{ $json.interpretacion_disponible }}" },
+            { "fieldId": "deporte_id", "fieldValue": "={{ $json.deporte_id }}" },
+            { "fieldId": "modelo", "fieldValue": "={{ $json.modelo }}" },
+            { "fieldId": "zona_lat", "fieldValue": "={{ $json.zona_lat }}" },
+            { "fieldId": "zona_lng", "fieldValue": "={{ $json.zona_lng }}" },
+            { "fieldId": "franja", "fieldValue": "={{ $json.franja }}" },
+            { "fieldId": "hash_pronostico", "fieldValue": "={{ $json.hash_pronostico }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5b1e2c3d-0002-4a00-9000-000000000002",
+      "name": "Supabase - insertar informe_pronostico",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [640, 300],
+      "credentials": {
+        "supabaseApi": {
+          "id": "REEMPLAZAR_CON_ID_DE_CREDENCIAL",
+          "name": "Supabase faltauno"
+        }
+      },
+      "notes": "Proyecto riirvllbredbemgfixmp (sa-east-1). La credencial se crea en n8n con el Host https://riirvllbredbemgfixmp.supabase.co y la service role key."
+    }
+  ],
+  "connections": {
+    "Code - normalizar informe": {
+      "main": [[{ "node": "Supabase - insertar informe_pronostico", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" }
+}

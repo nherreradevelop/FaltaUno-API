@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { errores } from '../../comun/errores';
 import type { GoogleMaps } from '../../infra/google-maps';
+import type { Logger } from '../../infra/logger';
 import type { ActividadesRepositorio } from './actividades.repositorio';
 import { NIVELES_ACTIVIDAD, NuevaActividad } from './actividad.entidad';
 import { aActividadCreada, type ActividadCreadaDto, type DatosCrearActividad, type UbicacionActividad } from './actividades.dto';
@@ -9,9 +10,13 @@ import type { SesionesRepositorio } from '../auth/sesiones.repositorio';
 import { DESTINO_PROVISIONAL_ID } from './destino-provisional';
 import type { Coordenadas, ResolvedorPuntos } from './ubicaciones';
 import type { EventosDeActividades } from './actividades.eventos';
+import type { PronosticoServicio } from '../pronostico/pronostico.servicio';
 
 export interface DependenciasCrearActividad {
   eventos: Pick<EventosDeActividades, 'actividadCreada'>;
+  /** Pronóstico de la actividad (CU15). Opcional: sin él, la respuesta trae pronostico: null. */
+  pronostico?: Pick<PronosticoServicio, 'encolar' | 'activo'>;
+  logger?: Pick<Logger, 'error'>;
   repositorio: Pick<ActividadesRepositorio, 'deportesActivos' | 'cuentaActiva' | 'buscarCreada'>;
   transaccion: <T>(operacion: (repositorio: ActividadesRepositorio) => Promise<T>) => Promise<T>;
   mapas: Pick<GoogleMaps, 'buscar' | 'resolver' | 'disponible'>;
@@ -70,13 +75,19 @@ export class CrearActividadServicio {
   }
 
   /** CU10 FP: el reintento recupera la misma actividad incluso si se perdió la respuesta del commit. */
-  async crear(usuarioId: string, clave: string, datos: DatosCrearActividad, token: string): Promise<ActividadCreadaDto> {
+  async crear(
+    usuarioId: string,
+    clave: string,
+    datos: DatosCrearActividad,
+    token: string,
+  ): Promise<ActividadCreadaDto & { pronostico: { estado: 'pendiente' } | null }> {
     if ((await this.dependencias.sesiones.buscarUsuarioId(token)) !== usuarioId) throw this.sesionInvalida();
     await this.verificarCuenta(usuarioId);
     const huella = createHash('sha256').update(JSON.stringify(datos)).digest('hex');
     const id = await this.dependencias.idempotencia.reservar(usuarioId, clave, huella);
     const existente = await this.dependencias.repositorio.buscarCreada(id, usuarioId);
-    if (existente) return existente;
+    // En un reintento no hay ubicación a mano para pedir el pronóstico; la actividad ya tiene el suyo.
+    if (existente) return { ...existente, pronostico: null };
 
     const actividad = new NuevaActividad(datos);
     actividad.validarCreacion(this.dependencias.maximoParticipantes, this.ahora());
@@ -98,8 +109,8 @@ export class CrearActividadServicio {
     // ER3: el token puede vencer mientras responde Google; no registrar con una sesión ya vencida.
     if ((await this.dependencias.sesiones.buscarUsuarioId(token)) !== usuarioId) throw this.sesionInvalida();
 
-    let creada = false;
-    const resultado = await this.dependencias.transaccion(async (repositorio) => {
+    let nueva = false;
+    const creada = await this.dependencias.transaccion(async (repositorio) => {
       await repositorio.bloquearAlta(id);
       const confirmada = await repositorio.buscarCreada(id, usuarioId);
       if (confirmada) return confirmada;
@@ -110,12 +121,41 @@ export class CrearActividadServicio {
         throw errores.validacion({ deporteId: 'Seleccioná un deporte activo del catálogo.' });
       }
       await repositorio.crear(id, usuarioId, datos, origen, destino, destinoProvisional);
-      creada = true;
+      nueva = true;
       return aActividadCreada(id, datos, destinoProvisional);
     });
     // CU10 → CU08: solo después del commit; recuperar un alta idempotente no vuelve a avisar.
-    if (creada) this.dependencias.eventos.actividadCreada.notificar({ actividadId: id });
-    return resultado;
+    if (nueva) this.dependencias.eventos.actividadCreada.notificar({ actividadId: id });
+    // Después del commit y sin esperar: el pronóstico se consulta en segundo plano (GET /actividades/:id/pronostico).
+    const pronostico = this.encolarPronostico(id, datos, destino);
+    return { ...creada, pronostico };
+  }
+
+  private encolarPronostico(
+    actividadId: string,
+    datos: DatosCrearActividad,
+    destino: UbicacionActividad,
+  ): { estado: 'pendiente' } | null {
+    if (!this.dependencias.pronostico?.activo) return null;
+    void this.nombreDeporte(datos.deporteId)
+      .then((deporte) => {
+        if (deporte) {
+          this.dependencias.pronostico?.encolar({
+            deporteId: deporte.id,
+            deporteNombre: deporte.nombre,
+            lat: destino.lat,
+            lng: destino.lng,
+            fechaHoraInicio: datos.fechaHoraInicio,
+            actividadId,
+          });
+        }
+      })
+      .catch((error) => this.dependencias.logger?.error({ err: error }, 'No se pudo encolar el pronóstico de la actividad'));
+    return { estado: 'pendiente' };
+  }
+
+  private async nombreDeporte(deporteId: number) {
+    return (await this.dependencias.repositorio.deportesActivos()).find((d) => d.id === deporteId);
   }
 
   private ahora(): Date {

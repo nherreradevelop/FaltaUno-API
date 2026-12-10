@@ -9,6 +9,7 @@ import { ActividadesControlador } from './actividades.controlador';
 import { ActividadesRepositorio } from './actividades.repositorio';
 import { ActividadesServicio } from './actividades.servicio';
 import { CrearActividadServicio } from './crear-actividad.servicio';
+import { PronosticoServicio } from '../pronostico/pronostico.servicio';
 import { crearDestinoProvisional } from './destino-provisional';
 import { UnirseActividadServicio } from './unirse-actividad.servicio';
 import { IdempotenciaRepositorio } from './idempotencia.repositorio';
@@ -28,6 +29,13 @@ export function crearRutasActividades(contexto: Contexto): Router {
   // CU41 a demanda: el detalle (CU09) y unirse (CU11) pasan a Iniciada una actividad que ya empezó
   const estados = crearEstadosActividadesServicio(contexto.db, contexto.eventosActividades, contexto.logger);
   const servicio = new ActividadesServicio({ actividades: repositorio, estados });
+  const pronostico = new PronosticoServicio({
+    db: contexto.db,
+    fetch,
+    urlWebhook: config.N8N_PRONOSTICO_URL,
+    timeoutMs: config.N8N_PRONOSTICO_TIMEOUT_MS,
+    logger: contexto.logger,
+  });
   const creacion = new CrearActividadServicio({
     eventos: contexto.eventosActividades,
     repositorio,
@@ -42,6 +50,8 @@ export function crearRutasActividades(contexto: Contexto): Router {
       departamento: config.ACTIVIDAD_DESTINO_PROVISIONAL_DEPARTAMENTO,
     }),
     sesiones: contexto.sesiones,
+    pronostico,
+    logger: contexto.logger,
   });
   const incorporacion = new UnirseActividadServicio({
     transaccion: enTransaccionDeActividades,
@@ -51,7 +61,7 @@ export function crearRutasActividades(contexto: Contexto): Router {
     logger: contexto.logger,
     estados,
   });
-  const controlador = new ActividadesControlador(servicio, creacion, incorporacion);
+  const controlador = new ActividadesControlador(servicio, creacion, incorporacion, pronostico);
   const limiteMapas = limitarIntentos(contexto.redis, 'mapas', {
     maximo: config.LIMITE_MAPAS_SOLICITUDES_MINUTO,
     ventanaEnMinutos: 1,
@@ -70,6 +80,7 @@ export function crearRutasActividades(contexto: Contexto): Router {
   rutas.get('/ubicaciones/detalle', limiteMapas, controlador.detalleUbicacion); // CU10
   rutas.get('/:id', controlador.obtenerDetalle); // CU09
   rutas.get('/:id/participantes', controlador.obtenerParticipantes); // CU09
+  rutas.get('/:id/pronostico', controlador.pronosticoDeActividad); // CU15
   // CU11: limiteMapas porque el punto de partida opcional se valida con Google
   rutas.post('/:id/participantes', limiteMapas, controlador.unirse);
   return rutas;
