@@ -133,6 +133,8 @@ export interface OrganizadorDeActividad {
 /** CU09 FP paso 2: información ambiental disponible (la genera el flujo de n8n del CU15). */
 export interface PronosticoDeActividad {
   resumen: string;
+  /** JSON tal como lo guardó n8n; la tarjeta toma de acá los recuadros de datos. */
+  datosAmbientales: unknown;
   interpretacionDisponible: boolean;
   fechaGeneracion: Date;
 }
@@ -192,6 +194,7 @@ interface FilaDetalle {
   organizador_nombre: string | null;
   organizador_foto_url: string | null;
   pronostico_resumen: string | null;
+  pronostico_datos_ambientales: unknown;
   pronostico_interpretacion_disponible: boolean | null;
   pronostico_fecha_generacion: Date | null;
   participa: boolean;
@@ -305,6 +308,7 @@ export class ActividadesRepositorio {
               a.destino_lng, a.departamento, a.cupo_maximo, a.costo_estimado, a.organizador_id,
               o.nombre AS organizador_nombre, o.foto_url AS organizador_foto_url,
               ip.resumen AS pronostico_resumen,
+              ip.datos_ambientales AS pronostico_datos_ambientales,
               ip.interpretacion_disponible AS pronostico_interpretacion_disponible,
               ip.fecha_generacion AS pronostico_fecha_generacion,
               (SELECT count(*) FROM participacion p WHERE p.actividad_id = a.id)
@@ -739,6 +743,7 @@ function aPronostico(fila: FilaDetalle): PronosticoDeActividad | null {
   }
   return {
     resumen: fila.pronostico_resumen,
+    datosAmbientales: fila.pronostico_datos_ambientales,
     interpretacionDisponible: fila.pronostico_interpretacion_disponible ?? false,
     fechaGeneracion: fila.pronostico_fecha_generacion,
   };
