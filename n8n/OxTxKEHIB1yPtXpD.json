@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-10T01:01:58.371Z",
+  "updatedAt": "2026-12-11T00:39:30.170Z",
   "createdAt": "2026-12-10T00:29:36.508Z",
   "id": "OxTxKEHIB1yPtXpD",
   "name": "FaltaUno - A núcleo upsert (Postgres primero, Supabase fallback)",
@@ -184,6 +184,15 @@
                 "type": "string",
                 "operation": "notEmpty",
                 "singleValue": true
+              }
+            },
+            {
+              "id": "c5",
+              "leftValue": "={{ $('Normalizar').item.json.hash_pronostico }}",
+              "rightValue": "={{ String($json.hash_pronostico) + '-basico' }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
               }
             }
           ],
@@ -619,10 +628,78 @@
     "templateCredsSetupCompleted": true
   },
   "nodeGroups": [],
-  "pinData": {},
-  "versionId": "d19661e9-f18c-469c-8706-a6e3e5371f5e",
-  "activeVersionId": "d19661e9-f18c-469c-8706-a6e3e5371f5e",
-  "versionCounter": 23,
+  "pinData": {
+    "Entrada": [
+      {
+        "json": {
+          "action": "create",
+          "zona": "-34.75,-56",
+          "fecha": "2026-12-11",
+          "resumen": "El 11 de diciembre a las 9, ustedes van a tener un cielo nublado con una temperatura de 21 °C. La probabilidad de lluvia es del 0 % y el viento sopla a 9 km/h desde el sureste con ráfagas de 22 km/h. La visibilidad es de 44 km y la nubosidad se mantiene en 86 %. Debido a que la humedad del suelo es de 0,46 m³/m³, los senderos van a estar embarrados durante toda la actividad.\n\nLleven calzado adecuado para terreno con barro. 🥾",
+          "datos_ambientales": {
+            "clima": {
+              "estadoCielo": "Nublado",
+              "temperatura": 21,
+              "sensacionTermica": 21.2,
+              "probabilidadLluvia": 0,
+              "lluviaMm": 0,
+              "viento": 9.3,
+              "rafagas": 22.3,
+              "direccionViento": "SE",
+              "direccionVientoGrados": 130,
+              "indiceUV": 4.1,
+              "esDeDia": true,
+              "visibilidadKm": 44,
+              "nubosidad": 86,
+              "humedadSuelo": 0.459
+            },
+            "mar": null,
+            "tendencia": [
+              {
+                "hora": "10:00",
+                "estadoCielo": "Parcialmente nublado",
+                "probabilidadLluvia": 0,
+                "viento": 8.5,
+                "rafagas": 23.8
+              },
+              {
+                "hora": "11:00",
+                "estadoCielo": "Parcialmente nublado",
+                "probabilidadLluvia": 0,
+                "viento": 9.6,
+                "rafagas": 25.6
+              },
+              {
+                "hora": "12:00",
+                "estadoCielo": "Nublado",
+                "probabilidadLluvia": 0,
+                "viento": 14.7,
+                "rafagas": 34.2
+              }
+            ],
+            "unidades": {
+              "temperatura": "°C",
+              "lluvia": "mm",
+              "viento": "km/h"
+            }
+          },
+          "interpretacion_disponible": true,
+          "deporte_id": 2,
+          "modelo": "open-meteo-best_match",
+          "zona_lat": -34.75,
+          "zona_lng": -56,
+          "franja": "manana",
+          "hash_pronostico": "5c45dc4a"
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ]
+  },
+  "versionId": "1d944479-f0e9-4e81-840b-9bffc5de678f",
+  "activeVersionId": "1d944479-f0e9-4e81-840b-9bffc5de678f",
+  "versionCounter": 24,
   "triggerCount": 0,
   "sourceWorkflowId": null,
   "tags": [],

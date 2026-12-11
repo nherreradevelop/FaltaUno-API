@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-10T01:17:16.889Z",
+  "updatedAt": "2026-12-11T00:39:24.681Z",
   "createdAt": "2026-12-10T00:35:42.514Z",
   "id": "OXsY8XFOdHSX8qn5",
   "name": "FaltaUno - P pronóstico por actividad",
@@ -187,7 +187,8 @@
         48
       ],
       "id": "aba34b2a-4c4e-41bf-bc98-daf211f76b01",
-      "name": "AI Agent"
+      "name": "AI Agent",
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
@@ -214,7 +215,7 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// Nodo Code \"Armar informe\" (modo: Run Once for Each Item). Va en el workflow P, entre AI Agent y Ejecutar A.\nconst req = $('Armar requests por deporte').first().json;\nconst vars = $('Variables para el agente').first().json;\nconst agente = String($json.output ?? $json.text ?? '').trim();\nif (!agente) throw new Error('El AI Agent no devolvió texto');\n\nconst hash_pronostico = (() => {\n  const s = JSON.stringify(vars.clima ?? {}) + JSON.stringify(vars.mar ?? {}) + JSON.stringify(vars.tendencia ?? []);\n  let h = 0x811c9dc5;\n  for (let i = 0; i < s.length; i++) {\n    h ^= s.charCodeAt(i);\n    h = Math.imul(h, 0x01000193) >>> 0;\n  }\n  return h.toString(16).padStart(8, '0');\n})();\n\nreturn {\n  json: {\n    action: req.action,\n    zona: `${req.latitud},${req.longitud}`,\n    fecha: req.fecha,\n    resumen: agente,\n    datos_ambientales: {\n      clima: vars.clima,\n      mar: vars.mar ?? null,\n      tendencia: vars.tendencia,\n      unidades: vars.unidades,\n    },\n    interpretacion_disponible: true,\n    deporte_id: req.deporte_id,\n    modelo: 'open-meteo-best_match',\n    zona_lat: req.latitud,\n    zona_lng: req.longitud,\n    franja: req.franja,\n    hash_pronostico,\n  },\n};\n"
+        "jsCode": "// Nodo Code \"Armar informe\" (modo: Run Once for Each Item). Va en el workflow P, entre AI Agent y Ejecutar A.\n// Si el AI Agent falla (sin tokens, cuota, error del modelo) o no devuelve texto, arma un\n// pronóstico básico con los datos crudos de Open-Meteo y marca interpretacion_disponible = false.\nconst req = $('Armar requests por deporte').first().json;\nconst vars = $('Variables para el agente').first().json;\nconst agente = String($json.output ?? $json.text ?? '').trim();\n\n// Formato rioplatense: coma decimal\nconst num = (valor, decimales = 0) =>\n  valor === undefined || valor === null || Number.isNaN(Number(valor))\n    ? null\n    : Number(valor).toFixed(decimales).replace('.', ',').replace(/,0+$/, '');\n\nconst pronosticoBasico = () => {\n  const c = vars.clima ?? {};\n  const u = vars.unidades ?? {};\n  const uViento = u.viento ?? 'km/h';\n  const [anio, mes, dia] = String(vars.fecha).split('-');\n  const partes = [];\n\n  partes.push(`Pronóstico para el ${dia}/${mes} a las ${String(vars.hora).slice(0, 5)}: ${String(c.estadoCielo ?? '').toLowerCase()}`);\n  let temperatura = `${num(c.temperatura)} °C`;\n  if (c.sensacionTermica != null && Math.abs(c.sensacionTermica - c.temperatura) >= 2) {\n    temperatura += ` (sensación térmica de ${num(c.sensacionTermica)} °C)`;\n  }\n  partes.push(temperatura);\n  let lluvia = `${num(c.probabilidadLluvia)} % de probabilidad de lluvia`;\n  if (c.lluviaMm > 0) lluvia += ` (${num(c.lluviaMm, 1)} mm)`;\n  partes.push(lluvia);\n  let viento = `viento de ${num(c.viento)} ${uViento} del ${c.direccionViento}`;\n  if (c.rafagas != null) viento += ` con ráfagas de ${num(c.rafagas)} ${uViento}`;\n  partes.push(viento);\n  if (c.esDeDia && c.indiceUV != null) partes.push(`índice UV ${num(c.indiceUV)}`);\n  if (c.visibilidadKm != null && c.visibilidadKm < 5) partes.push(`visibilidad de ${num(c.visibilidadKm, 1)} km`);\n  let texto = partes.join(', ') + '.';\n\n  const ola = vars.mar?.olaPesimista;\n  if (vars.mar) {\n    const mar = [];\n    if (ola) mar.push(`olas de ${num(Math.floor(ola.altura * 10) / 10, 1)} m, período de ${num(ola.periodo)} s, del ${ola.direccion}`);\n    if (vars.mar.temperaturaAgua != null) mar.push(`agua a ${num(vars.mar.temperaturaAgua)} °C`);\n    if (mar.length) texto += ` Mar (${vars.mar.tipoAgua}): ${mar.join(', ')}.`;\n  }\n\n  const tendencia = (vars.tendencia ?? [])\n    .map((t) => `${t.hora} ${String(t.estadoCielo ?? '').toLowerCase()}, lluvia ${num(t.probabilidadLluvia)} %, viento ${num(t.viento)} ${uViento}`)\n    .join('; ');\n  if (tendencia) texto += ` Próximas horas: ${tendencia}.`;\n\n  // Avisos simples con los mismos umbrales que usa el agente\n  const rafagasFuertes = uViento === 'kn' ? 22 : 40;\n  const avisos = [];\n  if (/tormenta/i.test(c.estadoCielo ?? '')) avisos.push('hay tormenta: no se recomienda hacer la actividad por los rayos');\n  if (c.rafagas >= rafagasFuertes) avisos.push('ráfagas fuertes');\n  if (c.esDeDia && c.indiceUV >= 6) avisos.push('radiación solar alta');\n  if (c.sensacionTermica >= 28) avisos.push('calor: hagan pausas para hidratarse');\n  if (c.sensacionTermica <= 8) avisos.push('frío: entren en calor antes de empezar');\n  if (avisos.length) texto += ` Atención: ${avisos.join('; ')}.`;\n\n  return texto;\n};\n\nconst conIA = Boolean(agente);\nif (!conIA) {\n  const motivo = $json.error?.message ?? $json.error ?? 'respuesta vacía';\n  console.log(`AI Agent sin texto, uso pronóstico básico. Motivo: ${typeof motivo === 'string' ? motivo : JSON.stringify(motivo)}`);\n}\n\nconst hash_pronostico = (() => {\n  const s = JSON.stringify(vars.clima ?? {}) + JSON.stringify(vars.mar ?? {}) + JSON.stringify(vars.tendencia ?? []);\n  let h = 0x811c9dc5;\n  for (let i = 0; i < s.length; i++) {\n    h ^= s.charCodeAt(i);\n    h = Math.imul(h, 0x01000193) >>> 0;\n  }\n  // El sufijo deja que una versión con IA reemplace a la básica cuando el modelo vuelva a andar\n  return h.toString(16).padStart(8, '0') + (conIA ? '' : '-basico');\n})();\n\nreturn {\n  json: {\n    action: req.action,\n    zona: `${req.latitud},${req.longitud}`,\n    fecha: req.fecha,\n    resumen: conIA ? agente : pronosticoBasico(),\n    datos_ambientales: {\n      clima: vars.clima,\n      mar: vars.mar ?? null,\n      tendencia: vars.tendencia,\n      unidades: vars.unidades,\n    },\n    interpretacion_disponible: conIA,\n    deporte_id: req.deporte_id,\n    modelo: 'open-meteo-best_match',\n    zona_lat: req.latitud,\n    zona_lng: req.longitud,\n    franja: req.franja,\n    hash_pronostico,\n  },\n};\n"
       },
       "id": "dfeef0c1-62c5-47e9-9f8b-ae14200b36ca",
       "name": "Armar informe",
@@ -368,10 +369,42 @@
   "staticData": null,
   "meta": null,
   "nodeGroups": [],
-  "pinData": {},
-  "versionId": "9e0f3b8b-45a2-43b0-a006-33f70e39b6fa",
-  "activeVersionId": "9e0f3b8b-45a2-43b0-a006-33f70e39b6fa",
-  "versionCounter": 8,
+  "pinData": {
+    "Entrada": [
+      {
+        "json": {
+          "headers": {
+            "host": "n8n:5678",
+            "connection": "keep-alive",
+            "content-type": "application/json",
+            "accept": "*/*",
+            "accept-language": "*",
+            "sec-fetch-mode": "cors",
+            "user-agent": "node",
+            "accept-encoding": "gzip, deflate",
+            "content-length": "142"
+          },
+          "params": {},
+          "query": {},
+          "body": {
+            "action": "create",
+            "deporte": "Fútbol",
+            "latitud": -34.89377159889646,
+            "longitud": -56.1564454530353,
+            "fechaHoraInicio": "2026-12-17T02:54:00.000Z"
+          },
+          "webhookUrl": "https://senators-atmosphere-statistics-build.trycloudflare.com/webhook/pronostico",
+          "executionMode": "production"
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ]
+  },
+  "versionId": "356b3935-6805-4e92-82c8-b4728bd72581",
+  "activeVersionId": "356b3935-6805-4e92-82c8-b4728bd72581",
+  "versionCounter": 9,
   "triggerCount": 0,
   "sourceWorkflowId": null,
   "tags": [],
