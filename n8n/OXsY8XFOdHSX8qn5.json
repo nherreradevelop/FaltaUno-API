@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-11T00:39:24.681Z",
+  "updatedAt": "2026-12-12T16:39:11.627Z",
   "createdAt": "2026-12-10T00:35:42.514Z",
   "id": "OXsY8XFOdHSX8qn5",
   "name": "FaltaUno - P pronóstico por actividad",
@@ -12,24 +12,24 @@
       "id": "c4315378-2d26-4e80-9f73-48ec812309aa",
       "name": "Entrada",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
-      "typeVersion": 1,
       "position": [
-        -832,
-        32
-      ]
+        -1904,
+        -16
+      ],
+      "typeVersion": 1
     },
     {
       "parameters": {
-        "jsCode": "// Arma los parámetros de Open-Meteo según el deporte de la actividad.\n// Entrada (webhook o sub-workflow): { action?, deporte, latitud, longitud, fechaHoraInicio, zonaHoraria? }\nconst entrada = $json.body ?? $json;\n\nconst normalizar = (texto) =>\n  String(texto ?? '')\n    .normalize('NFD')\n    .replace(/[̀-ͯ]/g, '')\n    .toLowerCase()\n    .trim();\n\n// Variables que se piden siempre (Weather API, hourly)\nconst BASE = [\n  'temperature_2m',\n  'apparent_temperature',\n  'precipitation_probability',\n  'precipitation',\n  'weather_code',\n  'wind_speed_10m',\n  'wind_gusts_10m',\n  'wind_direction_10m',\n  'uv_index',\n  'is_day',\n];\n\n// Extras por deporte (claves normalizadas: sin tildes y en minúsculas)\nconst DEPORTES = {\n  surf: {\n    clima: [],\n    marine: [\n      'swell_wave_height',\n      'swell_wave_period',\n      'swell_wave_direction',\n      'wind_wave_height',\n      'sea_level_height_msl',\n      'sea_surface_temperature',\n    ],\n    unidadViento: 'kn',\n  },\n  'voley playa': { clima: [] },\n  ciclismo: { clima: ['visibility'] },\n  trekking: { clima: ['visibility', 'cloud_cover', 'soil_moisture_0_to_1cm'] },\n  senderismo: { clima: ['visibility', 'cloud_cover', 'soil_moisture_0_to_1cm'] },\n  futbol: { clima: [] },\n  basquetbol: { clima: [] },\n  basquet: { clima: [] },\n  running: { clima: [] },\n};\n\n// IDs reales de public.deporte (consultados en Supabase)\nconst DEPORTE_ID = {\n  surf: 1,\n  trekking: 2,\n  ciclismo: 3,\n  basquetbol: 4,\n  'voley playa': 5,\n  futbol: 6,\n  running: 7,\n};\n\nconst deporte = normalizar(entrada.deporte);\nconst config = DEPORTES[deporte];\nif (!config) {\n  throw new Error(`Deporte sin configuración de clima: \"${entrada.deporte}\"`);\n}\nconst deporte_id = DEPORTE_ID[deporte];\nif (deporte_id == null) {\n  throw new Error(`Deporte sin id en tabla deporte: \"${entrada.deporte}\"`);\n}\n\nconst latitudRaw = Number(entrada.latitud);\nconst longitudRaw = Number(entrada.longitud);\nif (!Number.isFinite(latitudRaw) || !Number.isFinite(longitudRaw)) {\n  throw new Error('Faltan latitud y longitud de la actividad.');\n}\n\n// Grilla de 0.25° (paso del modelo): los datos guardados quedan asociados a la celda de la clave\nconst snap = (x) => Math.round(x * 4) / 4;\nconst latitud = snap(latitudRaw);\nconst longitud = snap(longitudRaw);\n\nconst zonaHoraria = entrada.zonaHoraria || 'America/Montevideo';\nconst inicio = DateTime.fromISO(String(entrada.fechaHoraInicio)).setZone(zonaHoraria);\nif (!inicio.isValid) {\n  throw new Error(`fechaHoraInicio inválida: \"${entrada.fechaHoraInicio}\"`);\n}\n\n// Franja según la hora de inicio: manana < 12, tarde < 19, noche el resto\nconst franja = inicio.hour < 12 ? 'manana' : inicio.hour < 19 ? 'tarde' : 'noche';\n\nreturn [\n  {\n    json: {\n      action: String(entrada.action ?? 'create').toLowerCase(),\n      deporte: entrada.deporte,\n      deporteClave: deporte,\n      deporte_id,\n      latitud,\n      longitud,\n      zonaHoraria,\n      fecha: inicio.toISODate(),\n      horaInicio: inicio.toFormat(\"yyyy-MM-dd'T'HH:00\"),\n      franja,\n      unidadViento: config.unidadViento ?? 'kmh',\n      climaHourly: [...BASE, ...config.clima].join(','),\n      usaMarine: Boolean(config.marine?.length),\n      marineHourly: (config.marine ?? []).join(','),\n    },\n  },\n];\n"
+        "jsCode": "// Arma los parámetros de Open-Meteo según el deporte de la actividad.\n// Entrada (webhook o sub-workflow): { action?, deporte, latitud, longitud, fechaHoraInicio, zonaHoraria?,\n//   duracionMin?, rumboIda? (N, NE, E...), techado? (bool), superficie? (pasto, sintetico, hormigon, arena) }\nconst entrada = $json.body ?? $json;\n\nconst normalizar = (texto) =>\n  String(texto ?? '')\n    .normalize('NFD')\n    .replace(/\\p{M}/gu, '')\n    .toLowerCase()\n    .trim();\n\n// Variables que se piden siempre (Weather API, hourly)\nconst BASE = [\n  'temperature_2m',\n  'apparent_temperature',\n  'dew_point_2m',\n  'precipitation_probability',\n  'precipitation',\n  'weather_code',\n  'wind_speed_10m',\n  'wind_gusts_10m',\n  'wind_direction_10m',\n  'uv_index',\n  'is_day',\n];\n\n// Extras por deporte (claves normalizadas: sin tildes y en minúsculas)\nconst DEPORTES = {\n  surf: {\n    clima: [],\n    marine: [\n      'swell_wave_height',\n      'swell_wave_period',\n      'swell_wave_direction',\n      'wind_wave_height',\n      'sea_level_height_msl',\n      'sea_surface_temperature',\n    ],\n    unidadViento: 'kn',\n  },\n  'voley playa': { clima: [] },\n  ciclismo: { clima: ['visibility'] },\n  trekking: { clima: ['visibility', 'cloud_cover', 'soil_moisture_0_to_1cm'] },\n  senderismo: { clima: ['visibility', 'cloud_cover', 'soil_moisture_0_to_1cm'] },\n  futbol: { clima: [] },\n  basquetbol: { clima: [] },\n  basquet: { clima: [] },\n  running: { clima: ['visibility'] },\n};\n\n// IDs reales de public.deporte (consultados en Supabase)\nconst DEPORTE_ID = {\n  surf: 1,\n  trekking: 2,\n  senderismo: 2,\n  ciclismo: 3,\n  basquetbol: 4,\n  basquet: 4,\n  'voley playa': 5,\n  futbol: 6,\n  running: 7,\n};\n\nconst deporte = normalizar(entrada.deporte);\nconst config = DEPORTES[deporte];\nif (!config) {\n  throw new Error(`Deporte sin configuración de clima: \"${entrada.deporte}\"`);\n}\nconst deporte_id = DEPORTE_ID[deporte];\nif (deporte_id == null) {\n  throw new Error(`Deporte sin id en tabla deporte: \"${entrada.deporte}\"`);\n}\n\nconst latitudRaw = Number(entrada.latitud);\nconst longitudRaw = Number(entrada.longitud);\nif (!Number.isFinite(latitudRaw) || !Number.isFinite(longitudRaw)) {\n  throw new Error('Faltan latitud y longitud de la actividad.');\n}\n\n// Grilla de 0.25° (paso del modelo): los datos guardados quedan asociados a la celda de la clave\nconst snap = (x) => Math.round(x * 4) / 4;\nconst latitud = snap(latitudRaw);\nconst longitud = snap(longitudRaw);\n\nconst zonaHoraria = entrada.zonaHoraria || 'America/Montevideo';\nconst inicio = DateTime.fromISO(String(entrada.fechaHoraInicio)).setZone(zonaHoraria);\nif (!inicio.isValid) {\n  throw new Error(`fechaHoraInicio inválida: \"${entrada.fechaHoraInicio}\"`);\n}\n\n// Franja según la hora de inicio: manana < 12, tarde < 19, noche el resto\nconst franja = inicio.hour < 12 ? 'manana' : inicio.hour < 19 ? 'tarde' : 'noche';\n\n// Datos opcionales de la actividad (si no vienen, el prompt los ignora)\n// Solo valores de listas cerradas: estos datos van al texto que lee el modelo y no tienen que poder meter instrucciones.\nconst duracionMin = Number(entrada.duracionMin);\nconst PUNTOS = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];\nconst rumboTexto = String(entrada.rumboIda ?? '').toUpperCase().replace(/W/g, 'O').trim();\nconst rumboIda = PUNTOS.includes(rumboTexto) ? rumboTexto : null;\nconst SUPERFICIES = ['pasto', 'sintetico', 'hormigon', 'arena', 'parquet'];\nconst superficieTexto = normalizar(entrada.superficie);\nconst superficie = SUPERFICIES.includes(superficieTexto) ? superficieTexto : null;\nconst techado = entrada.techado === true || entrada.techado === 'true' ? true : entrada.techado === false || entrada.techado === 'false' ? false : null;\n\nreturn [\n  {\n    json: {\n      action: String(entrada.action ?? 'create').toLowerCase(),\n      deporte: entrada.deporte,\n      deporte_id,\n      latitud,\n      longitud,\n      zonaHoraria,\n      fecha: inicio.toISODate(),\n      // Clima: desde el día anterior (lluvia de las 24 h previas) hasta el siguiente (actividades que cruzan la medianoche)\n      fechaDesde: inicio.minus({ days: 1 }).toISODate(),\n      fechaHasta: inicio.plus({ days: 1 }).toISODate(),\n      horaInicio: inicio.toFormat(\"yyyy-MM-dd'T'HH:00\"),\n      franja,\n      unidadViento: config.unidadViento ?? 'kmh',\n      climaHourly: [...BASE, ...config.clima].join(','),\n      usaMarine: Boolean(config.marine?.length),\n      marineHourly: (config.marine ?? []).join(','),\n      duracionMin: Number.isFinite(duracionMin) && duracionMin > 0 ? Math.min(Math.round(duracionMin), 720) : null,\n      rumboIda,\n      techado,\n      superficie,\n    },\n  },\n];\n"
       },
       "id": "c5788efb-3f79-4e69-8efe-b636c723b113",
       "name": "Armar requests por deporte",
       "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
       "position": [
-        -608,
-        32
-      ]
+        -1616,
+        -16
+      ],
+      "typeVersion": 2
     },
     {
       "parameters": {
@@ -39,31 +39,35 @@
           "parameters": [
             {
               "name": "latitude",
-              "value": "={{ $json.latitud }}"
+              "value": "={{ $('Armar requests por deporte').first().json.latitud }}"
             },
             {
               "name": "longitude",
-              "value": "={{ $json.longitud }}"
+              "value": "={{ $('Armar requests por deporte').first().json.longitud }}"
             },
             {
               "name": "hourly",
-              "value": "={{ $json.climaHourly }}"
+              "value": "={{ $('Armar requests por deporte').first().json.climaHourly }}"
+            },
+            {
+              "name": "daily",
+              "value": "sunrise,sunset"
             },
             {
               "name": "start_date",
-              "value": "={{ $json.fecha }}"
+              "value": "={{ $('Armar requests por deporte').first().json.fechaDesde }}"
             },
             {
               "name": "end_date",
-              "value": "={{ $json.fecha }}"
+              "value": "={{ $('Armar requests por deporte').first().json.fechaHasta }}"
             },
             {
               "name": "timezone",
-              "value": "={{ $json.zonaHoraria }}"
+              "value": "={{ $('Armar requests por deporte').first().json.zonaHoraria }}"
             },
             {
               "name": "wind_speed_unit",
-              "value": "={{ $json.unidadViento }}"
+              "value": "={{ $('Armar requests por deporte').first().json.unidadViento }}"
             }
           ]
         },
@@ -72,11 +76,11 @@
       "id": "07507239-749c-457f-8e59-db9ddc30d5af",
       "name": "Open-Meteo Clima",
       "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
       "position": [
-        -400,
-        32
-      ]
+        -496,
+        -16
+      ],
+      "typeVersion": 4.2
     },
     {
       "parameters": {
@@ -87,30 +91,30 @@
             "typeValidation": "strict",
             "version": 2
           },
+          "combinator": "and",
           "conditions": [
             {
               "id": "p-c1",
-              "leftValue": "={{ $('Armar requests por deporte').item.json.usaMarine }}",
-              "rightValue": "",
               "operator": {
                 "type": "boolean",
                 "operation": "true",
                 "singleValue": true
-              }
+              },
+              "leftValue": "={{ $('Armar requests por deporte').item.json.usaMarine }}",
+              "rightValue": ""
             }
-          ],
-          "combinator": "and"
+          ]
         },
         "options": {}
       },
       "id": "c999ddf6-55cc-404a-8a6e-7a130727c610",
       "name": "¿Necesita datos del mar?",
       "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
       "position": [
-        -176,
-        32
-      ]
+        -192,
+        -16
+      ],
+      "typeVersion": 2.2
     },
     {
       "parameters": {
@@ -153,41 +157,41 @@
       "id": "fb1e59b7-c244-45e8-8c73-1918aba6561b",
       "name": "Open-Meteo Marine",
       "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
       "position": [
         48,
         -160
-      ]
+      ],
+      "typeVersion": 4.2
     },
     {
       "parameters": {
-        "jsCode": "// Toma la hora de inicio de la actividad y deja las variables listas para el agente.\nconst req = $('Armar requests por deporte').first().json;\nconst clima = $('Open-Meteo Clima').first().json;\nconst mar = $('Open-Meteo Marine').isExecuted ? $('Open-Meteo Marine').first().json : null;\n\n// Códigos WMO de Open-Meteo, para que el agente no tenga que interpretarlos\nconst ESTADO_CIELO = {\n  0: 'Despejado',\n  1: 'Mayormente despejado',\n  2: 'Parcialmente nublado',\n  3: 'Nublado',\n  45: 'Niebla',\n  48: 'Niebla con escarcha',\n  51: 'Llovizna débil',\n  53: 'Llovizna moderada',\n  55: 'Llovizna intensa',\n  56: 'Llovizna helada débil',\n  57: 'Llovizna helada intensa',\n  61: 'Lluvia débil',\n  63: 'Lluvia moderada',\n  65: 'Lluvia fuerte',\n  66: 'Lluvia helada débil',\n  67: 'Lluvia helada fuerte',\n  71: 'Nevada débil',\n  73: 'Nevada moderada',\n  75: 'Nevada fuerte',\n  77: 'Granizo fino',\n  80: 'Chaparrones débiles',\n  81: 'Chaparrones moderados',\n  82: 'Chaparrones violentos',\n  85: 'Chaparrones de nieve débiles',\n  86: 'Chaparrones de nieve fuertes',\n  95: 'Tormenta',\n  96: 'Tormenta con granizo débil',\n  99: 'Tormenta con granizo fuerte',\n};\n\nconst PUNTOS = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];\nconst puntoCardinal = (grados) => (grados == null ? null : PUNTOS[Math.round(grados / 45) % 8]);\n\n// Devuelve { indice, valores } de la hora indicada (o la más cercana anterior)\nconst valoresEnHora = (respuesta, hora) => {\n  if (!respuesta?.hourly?.time) return {};\n  const horas = respuesta.hourly.time;\n  let i = horas.indexOf(hora);\n  if (i === -1) i = Math.max(0, horas.filter((h) => h <= hora).length - 1);\n  const valores = {};\n  for (const [variable, serie] of Object.entries(respuesta.hourly)) {\n    if (variable !== 'time') valores[variable] = serie[i];\n  }\n  return { indice: i, valores };\n};\n\nconst { indice, valores: c } = valoresEnHora(clima, req.horaInicio);\nconst u = clima.hourly_units ?? {};\nconst m = mar ? valoresEnHora(mar, req.horaInicio).valores : null;\n\n// Costa uruguaya al oeste de Punta del Este (Colonia, San José, Montevideo, Canelones) = Río de la Plata\nconst esEstuario = req.longitud < -54.95;\n\n// Ola pesimista: en cada hora de la ventana (inicio + 2 h) la ola surfeable es la mayor entre\n// swell y ola de viento; de esas horas nos quedamos con la más chica.\nlet olaPesimista = null;\nif (mar) {\n  const h = mar.hourly;\n  const inicioMar = valoresEnHora(mar, req.horaInicio).indice;\n  for (let i = inicioMar; i <= Math.min(inicioMar + 2, h.time.length - 1); i++) {\n    const altura = Math.max(h.swell_wave_height[i] ?? 0, h.wind_wave_height[i] ?? 0);\n    if (olaPesimista === null || altura < olaPesimista.altura) {\n      olaPesimista = {\n        altura,\n        periodo: h.swell_wave_period[i],\n        direccion: puntoCardinal(h.swell_wave_direction[i]),\n      };\n    }\n  }\n}\n\nconst variables = {\n  deporte: req.deporte,\n  fecha: req.fecha,\n  hora: req.horaInicio.slice(11),\n  zonaHoraria: req.zonaHoraria,\n  ubicacion: { latitud: req.latitud, longitud: req.longitud },\n  clima: {\n    estadoCielo: ESTADO_CIELO[c.weather_code] ?? `Código ${c.weather_code}`,\n    temperatura: c.temperature_2m,\n    sensacionTermica: c.apparent_temperature,\n    probabilidadLluvia: c.precipitation_probability,\n    lluviaMm: c.precipitation,\n    viento: c.wind_speed_10m,\n    rafagas: c.wind_gusts_10m,\n    direccionViento: puntoCardinal(c.wind_direction_10m),\n    direccionVientoGrados: c.wind_direction_10m,\n    indiceUV: c.uv_index,\n    esDeDia: c.is_day === 1,\n    ...(c.visibility !== undefined && { visibilidadKm: Math.round(c.visibility / 100) / 10 }),\n    ...(c.cloud_cover !== undefined && { nubosidad: c.cloud_cover }),\n    ...(c.soil_moisture_0_to_1cm !== undefined && { humedadSuelo: c.soil_moisture_0_to_1cm }),\n  },\n  ...(m && {\n    mar: {\n      tipoAgua: esEstuario ? 'estuario del Río de la Plata' : 'océano Atlántico',\n      olaPesimista,\n      alturaSwell: m.swell_wave_height,\n      periodoSwell: m.swell_wave_period,\n      direccionSwell: puntoCardinal(m.swell_wave_direction),\n      direccionSwellGrados: m.swell_wave_direction,\n      alturaOlaViento: m.wind_wave_height,\n      nivelMar: m.sea_level_height_msl,\n      temperaturaAgua: m.sea_surface_temperature,\n    },\n  }),\n  // Las 3 horas siguientes, para que el agente vea si mejora o empeora\n  tendencia: [1, 2, 3]\n    .map((k) => indice + k)\n    .filter((i) => i < clima.hourly.time.length)\n    .map((i) => ({\n      hora: clima.hourly.time[i].slice(11),\n      estadoCielo: ESTADO_CIELO[clima.hourly.weather_code[i]],\n      probabilidadLluvia: clima.hourly.precipitation_probability[i],\n      viento: clima.hourly.wind_speed_10m[i],\n      rafagas: clima.hourly.wind_gusts_10m[i],\n    })),\n  unidades: {\n    temperatura: u.temperature_2m,\n    lluvia: u.precipitation,\n    viento: u.wind_speed_10m,\n    nivelMar: mar ? mar.hourly_units?.sea_level_height_msl : undefined,\n    olas: mar ? mar.hourly_units?.swell_wave_height : undefined,\n    periodo: mar ? mar.hourly_units?.swell_wave_period : undefined,\n  },\n};\n\n// Contexto extra solo para el agente (no se guarda): lluvia de las 3 horas previas (cancha o senderos mojados)\n// y las 4 horas siguientes, para que pueda sugerir un mejor horario. En surf suma la marea de cada hora.\nconst lluviaPrevia = [1, 2, 3]\n  .map((k) => indice - k)\n  .filter((i) => i >= 0)\n  .reduce((total, i) => total + (clima.hourly.precipitation?.[i] ?? 0), 0);\nconst indiceMar = mar ? valoresEnHora(mar, req.horaInicio).indice : null;\nconst horasSiguientes = [1, 2, 3, 4]\n  .filter((k) => indice + k < clima.hourly.time.length)\n  .map((k) => {\n    const i = indice + k;\n    const marea = mar && indiceMar !== null ? mar.hourly.sea_level_height_msl?.[indiceMar + k] : undefined;\n    return {\n      hora: clima.hourly.time[i].slice(11),\n      estadoCielo: ESTADO_CIELO[clima.hourly.weather_code[i]],\n      sensacionTermica: clima.hourly.apparent_temperature?.[i],\n      probabilidadLluvia: clima.hourly.precipitation_probability[i],\n      viento: clima.hourly.wind_speed_10m[i],\n      rafagas: clima.hourly.wind_gusts_10m[i],\n      direccionViento: puntoCardinal(clima.hourly.wind_direction_10m?.[i]),\n      ...(marea !== undefined && { nivelMar: marea }),\n    };\n  });\n\n// Semáforo de la tarjeta: lo decide el código con umbrales fijos (no el modelo), así es igual con o sin IA.\n// rojo = mejor reprogramar, amarillo = con precaución, verde = sin complicaciones.\nconst semaforo = (() => {\n  const dep = String(variables.deporte ?? '')\n    .normalize('NFD')\n    .replace(/[̀-ͯ]/g, '')\n    .toLowerCase();\n  const esSurf = dep.includes('surf');\n  const enKn = variables.unidades.viento === 'kn';\n  const kmh = (valor) => (valor == null ? null : enKn ? valor * 1.852 : valor);\n  const cl = variables.clima;\n  const rafagas = kmh(cl.rafagas ?? cl.viento);\n  const lluvia = cl.probabilidadLluvia ?? 0;\n  const mm = cl.lluviaMm ?? 0;\n  const sens = cl.sensacionTermica ?? cl.temperatura;\n  const ola = variables.mar?.olaPesimista?.altura;\n  const rojo = [];\n  const amarillo = [];\n  if (/tormenta/i.test(cl.estadoCielo ?? '')) rojo.push('tormenta');\n  if (rafagas >= 50) rojo.push('ráfagas muy fuertes');\n  if (sens != null && (sens <= 2 || sens >= 35)) rojo.push(sens <= 2 ? 'frío extremo' : 'calor extremo');\n  if (!esSurf && (lluvia >= 70 || mm >= 2)) rojo.push('lluvia');\n  if (esSurf && ola != null && ola < 0.3) rojo.push('sin olas');\n  const limiteRafagas = dep.includes('voley') ? 25 : dep.includes('ciclismo') || dep.includes('basquet') ? 30 : 40;\n  if (rafagas >= limiteRafagas && rafagas < 50) amarillo.push('ráfagas');\n  const limiteLluvia = dep.includes('basquet') ? 30 : 50;\n  if (!esSurf && (lluvia >= limiteLluvia || mm >= 1) && !rojo.includes('lluvia')) amarillo.push('lluvia');\n  if (cl.esDeDia && cl.indiceUV >= 6) amarillo.push('radiación UV alta');\n  if (sens != null && sens >= 28 && sens < 35) amarillo.push('calor');\n  if (sens != null && sens <= 8 && sens > 2) amarillo.push('frío');\n  if (esSurf && ola != null && ola >= 0.3 && ola < 0.5) amarillo.push('olas chicas');\n  if (rojo.length) return { color: 'rojo', motivos: rojo };\n  if (amarillo.length) return { color: 'amarillo', motivos: amarillo };\n  return { color: 'verde', motivos: [] };\n})();\nvariables.semaforo = semaforo;\n\n// Texto plano para usar directo en el prompt del agente: {{ $json.contexto }}\nconst linea = (etiqueta, valor, unidad = '') =>\n  valor === undefined || valor === null ? null : `- ${etiqueta}: ${valor}${unidad ? ' ' + unidad : ''}`;\nconst v = variables.clima;\nconst contexto = [\n  `Deporte: ${variables.deporte}`,\n  `Fecha y hora: ${variables.fecha} ${variables.hora} (${variables.zonaHoraria})`,\n  'Clima a la hora de inicio:',\n  linea('Estado del cielo', v.estadoCielo),\n  linea('Temperatura', v.temperatura, variables.unidades.temperatura),\n  linea('Sensación térmica', v.sensacionTermica, variables.unidades.temperatura),\n  linea('Probabilidad de lluvia', v.probabilidadLluvia, '%'),\n  linea('Lluvia', v.lluviaMm, 'mm'),\n  linea('Viento', `${v.viento} ${variables.unidades.viento} del ${v.direccionViento}`),\n  linea('Ráfagas', v.rafagas, variables.unidades.viento),\n  linea('Índice UV', v.indiceUV),\n  linea('Visibilidad', v.visibilidadKm, 'km'),\n  linea('Nubosidad', v.nubosidad, '%'),\n  linea('Humedad del suelo (barro)', v.humedadSuelo, 'm³/m³'),\n  ...(variables.mar\n    ? [\n        `Mar (${variables.mar.tipoAgua}):`,\n        linea(\n          'Olas (valor pesimista)',\n          olaPesimista && `${olaPesimista.altura} m, período ${olaPesimista.periodo} s, del ${olaPesimista.direccion}`,\n        ),\n        linea('Nivel del mar (marea)', variables.mar.nivelMar, 'm'),\n        linea('Temperatura del agua', variables.mar.temperaturaAgua, '°C'),\n      ]\n    : []),\n  `Semáforo (ya decidido, no lo cambies): ${semaforo.color}${semaforo.motivos.length ? ' por ' + semaforo.motivos.join(', ') : ''}`,\n  linea('Lluvia en las 3 horas previas', Math.round(lluviaPrevia * 10) / 10, 'mm'),\n  'Próximas horas:',\n  ...horasSiguientes.map(\n    (t) =>\n      `- ${t.hora}: ${t.estadoCielo}, sensación ${t.sensacionTermica} ${variables.unidades.temperatura}, lluvia ${t.probabilidadLluvia}%, ` +\n      `viento ${t.viento} ${variables.unidades.viento} del ${t.direccionViento} (ráfagas ${t.rafagas})` +\n      (t.nivelMar !== undefined ? `, nivel del mar ${t.nivelMar} m` : ''),\n  ),\n]\n  .filter(Boolean)\n  .join('\\n');\n\nreturn [{ json: { ...variables, contexto } }];\n"
+        "jsCode": "// Toma la ventana de la actividad (inicio + duración) y deja las variables listas para el agente.\n// Los umbrales y la guía de cada deporte vienen de public.deporte (Postgres primero; Supabase si a Postgres le faltan los datos).\nconst req = $('Armar requests por deporte').first().json;\nconst clima = $('Open-Meteo Clima').first().json;\nconst mar = $('Open-Meteo Marine').isExecuted ? $('Open-Meteo Marine').first().json : null;\n\n// Fila de public.deporte (si falla la lectura, se sigue con reglas genéricas)\n// Postgres (producción) primero; si su fila todavía no tiene umbrales, se usa la de Supabase.\nconst filas = [];\nfor (const nodo of ['PG Leer deporte', 'SUPA Leer deporte']) {\n  try {\n    const fila = $(nodo).first()?.json;\n    if (fila && fila.id != null) filas.push(fila);\n  } catch (e) {\n    // ese nodo no se ejecutó\n  }\n}\nconst filaDeporte = filas.find((f) => f.umbrales != null) ?? filas[0] ?? {};\nconst leerJson = (v) => {\n  if (v == null) return null;\n  if (typeof v === 'object') return v;\n  try {\n    return JSON.parse(v);\n  } catch {\n    return null;\n  }\n};\nconst umbrales = leerJson(filaDeporte.umbrales);\nconst deporteInfo = {\n  nombre: filaDeporte.nombre ?? req.deporte,\n  guia: filaDeporte.guia_pronostico ?? '',\n  guiaVersion: filaDeporte.guia_version ?? null,\n  umbrales: umbrales ?? {},\n  duracionDefaultMin: filaDeporte.duracion_default_min ?? 60,\n};\n\n// Códigos WMO de Open-Meteo, para que el agente no tenga que interpretarlos\nconst ESTADO_CIELO = {\n  0: 'Despejado',\n  1: 'Mayormente despejado',\n  2: 'Parcialmente nublado',\n  3: 'Nublado',\n  45: 'Niebla',\n  48: 'Niebla con escarcha',\n  51: 'Llovizna débil',\n  53: 'Llovizna moderada',\n  55: 'Llovizna intensa',\n  56: 'Llovizna helada débil',\n  57: 'Llovizna helada intensa',\n  61: 'Lluvia débil',\n  63: 'Lluvia moderada',\n  65: 'Lluvia fuerte',\n  66: 'Lluvia helada débil',\n  67: 'Lluvia helada fuerte',\n  71: 'Nevada débil',\n  73: 'Nevada moderada',\n  75: 'Nevada fuerte',\n  77: 'Granizo fino',\n  80: 'Chaparrones débiles',\n  81: 'Chaparrones moderados',\n  82: 'Chaparrones violentos',\n  85: 'Chaparrones de nieve débiles',\n  86: 'Chaparrones de nieve fuertes',\n  95: 'Tormenta',\n  96: 'Tormenta con granizo débil',\n  99: 'Tormenta con granizo fuerte',\n};\n\nconst PUNTOS = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];\nconst puntoCardinal = (grados) => (grados == null ? null : PUNTOS[Math.round(grados / 45) % 8]);\nconst gradosDe = (punto) => {\n  const i = PUNTOS.indexOf(String(punto ?? '').toUpperCase());\n  return i < 0 ? null : i * 45;\n};\nconst redondear = (v, d = 1) => (v == null || Number.isNaN(Number(v)) ? null : Math.round(Number(v) * 10 ** d) / 10 ** d);\n\n// Devuelve { indice, valores } de la hora indicada (o la más cercana anterior)\nconst valoresEnHora = (respuesta, hora) => {\n  if (!respuesta?.hourly?.time) return {};\n  const horas = respuesta.hourly.time;\n  let i = horas.indexOf(hora);\n  if (i === -1) i = Math.max(0, horas.filter((h) => h <= hora).length - 1);\n  const valores = {};\n  for (const [variable, serie] of Object.entries(respuesta.hourly)) {\n    if (variable !== 'time') valores[variable] = serie[i];\n  }\n  return { indice: i, valores };\n};\n\nconst { indice, valores: c } = valoresEnHora(clima, req.horaInicio);\nconst H = clima.hourly;\nconst u = clima.hourly_units ?? {};\nconst m = mar ? valoresEnHora(mar, req.horaInicio).valores : null;\nconst uViento = u.wind_speed_10m ?? (req.unidadViento === 'kn' ? 'kn' : 'km/h');\n\n// ---------- Ventana de la actividad ----------\nconst duracionMin = req.duracionMin ?? deporteInfo.duracionDefaultMin;\nconst duracionEstimada = req.duracionMin == null;\nconst nHoras = Math.max(1, Math.ceil(duracionMin / 60) + 1); // incluye la hora en que termina\nconst idxVentana = Array.from({ length: nHoras }, (_, k) => indice + k).filter((i) => i < H.time.length);\nconst serie = (variable) => idxVentana.map((i) => H[variable]?.[i]).filter((v) => v != null);\nconst max = (arr) => (arr.length ? Math.max(...arr) : null);\nconst min = (arr) => (arr.length ? Math.min(...arr) : null);\nconst sumaPrevia = (horas) =>\n  Array.from({ length: horas }, (_, k) => indice - 1 - k)\n    .filter((i) => i >= 0)\n    .reduce((t, i) => t + (H.precipitation?.[i] ?? 0), 0);\nconst ultimo = idxVentana[idxVentana.length - 1];\n\nconst ventana = {\n  desde: H.time[idxVentana[0]].slice(11),\n  hasta: H.time[ultimo].slice(11),\n  duracionMin,\n  duracionEstimada,\n  vientoMax: max(serie('wind_speed_10m')),\n  rafagasMax: max(serie('wind_gusts_10m')),\n  probLluviaMax: max(serie('precipitation_probability')),\n  lluviaMaxHora: max(serie('precipitation')),\n  lluviaTotal: redondear(serie('precipitation').reduce((a, b) => a + b, 0)),\n  sensacionMax: max(serie('apparent_temperature')),\n  sensacionMin: min(serie('apparent_temperature')),\n  sensacionAlFinal: H.apparent_temperature?.[ultimo] ?? null,\n  puntoRocioMax: max(serie('dew_point_2m')),\n  uvMaxDeDia: max(idxVentana.filter((i) => H.is_day?.[i] === 1).map((i) => H.uv_index?.[i]).filter((v) => v != null)),\n  visibilidadMinKm: H.visibility ? redondear(min(serie('visibility')) / 1000) : null,\n  tormenta: idxVentana.some((i) => (H.weather_code?.[i] ?? 0) >= 95),\n};\nconst lluviaPrevia3h = redondear(sumaPrevia(3));\nconst lluviaPrevia24h = redondear(sumaPrevia(24));\n\n// Amanecer y atardecer del día de la actividad\nlet amanecer = null;\nlet atardecer = null;\nif (clima.daily?.time) {\n  const d = clima.daily.time.indexOf(req.fecha);\n  if (d >= 0) {\n    amanecer = clima.daily.sunrise?.[d]?.slice(11) ?? null;\n    atardecer = clima.daily.sunset?.[d]?.slice(11) ?? null;\n  }\n}\n\n// Viento respecto al recorrido: la dirección del viento es de dónde viene.\n// Si viene de hacia donde vamos (diferencia de hasta 45°) es de frente; desde 135°, de cola.\nconst relativo = (vientoDesde, rumbo) => {\n  if (vientoDesde == null || rumbo == null) return null;\n  let d = Math.abs(vientoDesde - rumbo) % 360;\n  if (d > 180) d = 360 - d;\n  return d <= 45 ? 'de frente' : d >= 135 ? 'de cola' : 'de costado';\n};\nlet vientoRecorrido = null;\nconst rumboGrados = gradosDe(req.rumboIda);\nif (rumboGrados != null) {\n  const mitad = Math.max(1, Math.floor(idxVentana.length / 2));\n  const dirIda = H.wind_direction_10m?.[idxVentana[0]];\n  const dirVuelta = H.wind_direction_10m?.[idxVentana[Math.min(mitad, idxVentana.length - 1)]];\n  vientoRecorrido = {\n    rumboIda: req.rumboIda,\n    vientoIda: relativo(dirIda, rumboGrados),\n    vientoVuelta: relativo(dirVuelta, (rumboGrados + 180) % 360),\n  };\n}\n\n// Costa uruguaya al oeste de Punta del Este (Colonia, San José, Montevideo, Canelones) = Río de la Plata\nconst esEstuario = req.longitud < -54.95;\n\n// Ola pesimista: en cada hora de la ventana (inicio + 2 h) la ola surfeable es la mayor entre\n// swell y ola de viento; de esas horas nos quedamos con la más chica.\nlet olaPesimista = null;\nif (mar) {\n  const h = mar.hourly;\n  const inicioMar = valoresEnHora(mar, req.horaInicio).indice;\n  for (let i = inicioMar; i <= Math.min(inicioMar + 2, h.time.length - 1); i++) {\n    const altura = Math.max(h.swell_wave_height[i] ?? 0, h.wind_wave_height[i] ?? 0);\n    if (olaPesimista === null || altura < olaPesimista.altura) {\n      olaPesimista = {\n        altura,\n        periodo: h.swell_wave_period[i],\n        direccion: puntoCardinal(h.swell_wave_direction[i]),\n      };\n    }\n  }\n}\n\nconst variables = {\n  deporte: req.deporte,\n  fecha: req.fecha,\n  hora: req.horaInicio.slice(11),\n  zonaHoraria: req.zonaHoraria,\n  ubicacion: { latitud: req.latitud, longitud: req.longitud },\n  clima: {\n    estadoCielo: ESTADO_CIELO[c.weather_code] ?? `Código ${c.weather_code}`,\n    temperatura: c.temperature_2m,\n    sensacionTermica: c.apparent_temperature,\n    probabilidadLluvia: c.precipitation_probability,\n    lluviaMm: c.precipitation,\n    viento: c.wind_speed_10m,\n    rafagas: c.wind_gusts_10m,\n    direccionViento: puntoCardinal(c.wind_direction_10m),\n    direccionVientoGrados: c.wind_direction_10m,\n    indiceUV: c.uv_index,\n    esDeDia: c.is_day === 1,\n    ...(c.dew_point_2m !== undefined && { puntoRocio: c.dew_point_2m }),\n    ...(c.visibility !== undefined && { visibilidadKm: Math.round(c.visibility / 100) / 10 }),\n    ...(c.cloud_cover !== undefined && { nubosidad: c.cloud_cover }),\n    ...(c.soil_moisture_0_to_1cm !== undefined && { humedadSuelo: c.soil_moisture_0_to_1cm }),\n  },\n  ...(m && {\n    mar: {\n      tipoAgua: esEstuario ? 'estuario del Río de la Plata' : 'océano Atlántico',\n      olaPesimista,\n      alturaSwell: m.swell_wave_height,\n      periodoSwell: m.swell_wave_period,\n      direccionSwell: puntoCardinal(m.swell_wave_direction),\n      direccionSwellGrados: m.swell_wave_direction,\n      alturaOlaViento: m.wind_wave_height,\n      nivelMar: m.sea_level_height_msl,\n      temperaturaAgua: m.sea_surface_temperature,\n    },\n  }),\n  // Las 3 horas siguientes, para que el agente vea si mejora o empeora\n  tendencia: [1, 2, 3]\n    .map((k) => indice + k)\n    .filter((i) => i < H.time.length)\n    .map((i) => ({\n      hora: H.time[i].slice(11),\n      estadoCielo: ESTADO_CIELO[H.weather_code[i]],\n      probabilidadLluvia: H.precipitation_probability[i],\n      viento: H.wind_speed_10m[i],\n      rafagas: H.wind_gusts_10m[i],\n    })),\n  unidades: {\n    temperatura: u.temperature_2m,\n    lluvia: u.precipitation,\n    viento: u.wind_speed_10m,\n    nivelMar: mar ? mar.hourly_units?.sea_level_height_msl : undefined,\n    olas: mar ? mar.hourly_units?.swell_wave_height : undefined,\n    periodo: mar ? mar.hourly_units?.swell_wave_period : undefined,\n  },\n};\n\n// ---------- Semáforo ----------\n// Lo decide el código (no el modelo), así es igual con o sin IA. Usa los umbrales del deporte\n// sobre toda la ventana de la actividad. rojo = mejor reprogramar, amarillo = con precaución.\nconst semaforo = (() => {\n  const U = deporteInfo.umbrales ?? {};\n  const uTemp = u.temperature_2m ?? '°C';\n  const rojo = [];\n  const amarillo = [];\n  const detalles = [];\n  const marcar = (color, motivo, detalle) => {\n    (color === 'rojo' ? rojo : amarillo).push(motivo);\n    if (detalle) detalles.push(detalle);\n  };\n  // \"max\": supera el umbral hacia arriba; \"min\": baja del umbral\n  const evaluar = (clave, valor, motivo, texto, sentido = 'max') => {\n    const t = U[clave];\n    if (!t || valor == null) return;\n    const pasa = (lim) => lim != null && (sentido === 'max' ? valor >= lim : valor <= lim);\n    if (pasa(t.rojo)) marcar('rojo', motivo, `${texto(valor)} (límite ${t.rojo}).`);\n    else if (pasa(t.amarillo)) marcar('amarillo', motivo, `${texto(valor)} (atención desde ${t.amarillo}).`);\n  };\n  const w = ventana;\n  const esTechado = req.techado === true && U.techado_ignora_clima;\n  const esSurf = /surf/i.test(String(req.deporte));\n\n  if (w.tormenta) marcar(esTechado ? 'amarillo' : 'rojo', 'tormenta', 'Hay tormenta durante la actividad.');\n  if (!esTechado) {\n    evaluar('viento_medio', w.vientoMax, 'viento', (v) => `Viento de hasta ${redondear(v, 0)} ${uViento}`);\n    evaluar('rafagas', w.rafagasMax, 'ráfagas', (v) => `Ráfagas de hasta ${redondear(v, 0)} ${uViento}`);\n    if (U.lluvia !== 'no_afecta') {\n      evaluar('lluvia_prob', w.probLluviaMax, 'lluvia', (v) => `Probabilidad de lluvia de hasta ${v} %`);\n      evaluar('lluvia_mm', w.lluviaMaxHora, 'lluvia', (v) => `Lluvia de hasta ${redondear(v)} mm por hora`);\n      const lp = U.lluvia_previa;\n      if (lp?.horas) {\n        const previa = sumaPrevia(lp.horas);\n        if (lp.mm_rojo != null && previa >= lp.mm_rojo) marcar('rojo', 'lluvia previa', `Llovió ${redondear(previa)} mm en las ${lp.horas} h previas.`);\n        else if (lp.mm_amarillo != null && previa >= lp.mm_amarillo) marcar('amarillo', 'lluvia previa', `Llovió ${redondear(previa)} mm en las ${lp.horas} h previas.`);\n      }\n      evaluar('lluvia_24h_mm', lluviaPrevia24h, 'lluvia previa', (v) => `Llovieron ${v} mm en las 24 h previas`);\n    }\n    evaluar('humedad_suelo', variables.clima.humedadSuelo, 'suelo embarrado', (v) => `Humedad del suelo de ${redondear(v, 2)}`);\n    evaluar('sensacion_calor', w.sensacionMax, 'calor', (v) => `Sensación térmica de hasta ${redondear(v, 0)} ${uTemp}`);\n    evaluar('sensacion_frio', w.sensacionMin, 'frío', (v) => `Sensación térmica de ${redondear(v, 0)} ${uTemp}`, 'min');\n    evaluar('punto_rocio', w.puntoRocioMax, 'humedad', (v) => `Punto de rocío de ${redondear(v, 0)} ${uTemp}`);\n    evaluar('visibilidad_km', w.visibilidadMinKm, 'poca visibilidad', (v) => `Visibilidad de ${v} km`, 'min');\n\n    // Reglas generales que aplican aunque el deporte no tenga umbrales cargados\n    const sMax = w.sensacionMax;\n    const sMin = w.sensacionMin;\n    if (sMax != null && sMax >= 35 && !rojo.includes('calor')) marcar('rojo', 'calor extremo', `Sensación térmica de hasta ${redondear(sMax, 0)} ${uTemp}.`);\n    if (sMin != null && sMin <= 2 && !rojo.includes('frío')) marcar('rojo', 'frío extremo', `Sensación térmica de ${redondear(sMin, 0)} ${uTemp}.`);\n    if (w.uvMaxDeDia != null && w.uvMaxDeDia >= 6) marcar('amarillo', 'radiación UV alta', `Índice UV de hasta ${redondear(w.uvMaxDeDia, 0)}.`);\n    if (!Object.keys(U).length) {\n      // Sin fila en public.deporte: umbrales genéricos de antes\n      const rafKmh = uViento === 'kn' ? (w.rafagasMax ?? 0) * 1.852 : w.rafagasMax ?? 0;\n      if (rafKmh >= 50) marcar('rojo', 'ráfagas muy fuertes');\n      else if (rafKmh >= 40) marcar('amarillo', 'ráfagas');\n      if (!esSurf && ((w.probLluviaMax ?? 0) >= 70 || (w.lluviaMaxHora ?? 0) >= 2)) marcar('rojo', 'lluvia');\n      else if (!esSurf && ((w.probLluviaMax ?? 0) >= 50 || (w.lluviaMaxHora ?? 0) >= 1)) marcar('amarillo', 'lluvia');\n    }\n  }\n  const ola = variables.mar?.olaPesimista?.altura;\n  if (esSurf && ola != null && ola < 0.3) marcar('rojo', 'sin olas', `Olas de ${redondear(ola)} m.`);\n  else if (esSurf && ola != null && ola < 0.5) marcar('amarillo', 'olas chicas', `Olas de ${redondear(ola)} m.`);\n\n  const unicos = (a) => [...new Set(a)];\n  if (rojo.length) return { color: 'rojo', motivos: unicos(rojo), detalles };\n  if (amarillo.length) return { color: 'amarillo', motivos: unicos(amarillo), detalles };\n  return { color: 'verde', motivos: [], detalles };\n})();\nvariables.semaforo = semaforo;\n\n// ---------- Texto para el agente ----------\nconst linea = (etiqueta, valor, unidad = '') =>\n  valor === undefined || valor === null ? null : `- ${etiqueta}: ${valor}${unidad ? ' ' + unidad : ''}`;\nconst v = variables.clima;\nconst uT = variables.unidades.temperatura;\n\n// Horas para comparar: 2 antes del inicio, las de la actividad y 3 después\nconst idxHoras = [];\nfor (let i = indice - 2; i <= ultimo + 3; i++) if (i >= 0 && i < H.time.length) idxHoras.push(i);\nconst indiceMar = mar ? valoresEnHora(mar, req.horaInicio).indice : null;\nconst etiquetaHora = (i) => (i < indice ? 'antes' : i <= ultimo ? 'actividad' : 'después');\n\nconst contexto = [\n  `Deporte: ${variables.deporte}`,\n  `Fecha y hora de inicio: ${variables.fecha} ${variables.hora} (${variables.zonaHoraria})`,\n  `Duración: ${duracionMin} min${duracionEstimada ? ' (estimada para el deporte)' : ''}, de ${ventana.desde} a ${ventana.hasta}`,\n  req.techado === true ? '- Cancha techada: sí' : req.techado === false ? '- Cancha techada: no' : null,\n  linea('Superficie', req.superficie),\n  vientoRecorrido\n    ? `- Recorrido: ida hacia el ${vientoRecorrido.rumboIda} y vuelta. Viento a la ida: ${vientoRecorrido.vientoIda}; a la vuelta: ${vientoRecorrido.vientoVuelta}`\n    : null,\n  linea('Amanecer', amanecer),\n  linea('Atardecer', atardecer),\n  'Clima a la hora de inicio:',\n  linea('Estado del cielo', v.estadoCielo),\n  linea('Temperatura', v.temperatura, uT),\n  linea('Sensación térmica', v.sensacionTermica, uT),\n  linea('Punto de rocío', v.puntoRocio, uT),\n  linea('Probabilidad de lluvia', v.probabilidadLluvia, '%'),\n  linea('Lluvia', v.lluviaMm, 'mm'),\n  linea('Viento', `${v.viento} ${uViento} del ${v.direccionViento}`),\n  linea('Ráfagas', v.rafagas, uViento),\n  linea('Índice UV', v.indiceUV),\n  linea('Visibilidad', v.visibilidadKm, 'km'),\n  linea('Nubosidad', v.nubosidad, '%'),\n  linea('Humedad del suelo (barro)', v.humedadSuelo, 'm³/m³'),\n  `Durante toda la actividad (${ventana.desde} a ${ventana.hasta}):`,\n  linea('Viento máximo', ventana.vientoMax, uViento),\n  linea('Ráfagas máximas', ventana.rafagasMax, uViento),\n  linea('Probabilidad de lluvia máxima', ventana.probLluviaMax, '%'),\n  linea('Lluvia total', ventana.lluviaTotal, 'mm'),\n  ventana.sensacionMin != null ? `- Sensación térmica: de ${ventana.sensacionMin} a ${ventana.sensacionMax} ${uT}; al final, ${ventana.sensacionAlFinal} ${uT}` : null,\n  linea('Punto de rocío máximo', ventana.puntoRocioMax, uT),\n  linea('Visibilidad mínima', ventana.visibilidadMinKm, 'km'),\n  ventana.tormenta ? '- Hay tormenta en alguna hora de la actividad' : null,\n  ...(variables.mar\n    ? [\n        `Mar (${variables.mar.tipoAgua}):`,\n        linea(\n          'Olas (valor pesimista)',\n          olaPesimista && `${olaPesimista.altura} m, período ${olaPesimista.periodo} s, del ${olaPesimista.direccion}`,\n        ),\n        linea('Nivel del mar (marea)', variables.mar.nivelMar, 'm'),\n        linea('Temperatura del agua', variables.mar.temperaturaAgua, '°C'),\n      ]\n    : []),\n  `Semáforo (ya decidido, no lo cambies): ${semaforo.color}${semaforo.motivos.length ? ' por ' + semaforo.motivos.join(', ') : ''}`,\n  linea('Lluvia en las 3 horas previas', lluviaPrevia3h, 'mm'),\n  linea('Lluvia en las 24 horas previas', lluviaPrevia24h, 'mm'),\n  'Hora por hora:',\n  ...idxHoras.map((i) => {\n    const marea = mar && indiceMar !== null ? mar.hourly.sea_level_height_msl?.[indiceMar + (i - indice)] : undefined;\n    return (\n      `- ${H.time[i].slice(11)} (${etiquetaHora(i)}): ${ESTADO_CIELO[H.weather_code[i]]}, sensación ${H.apparent_temperature?.[i]} ${uT}, ` +\n      `lluvia ${H.precipitation_probability[i]}% (${H.precipitation?.[i]} mm), viento ${H.wind_speed_10m[i]} ${uViento} del ` +\n      `${puntoCardinal(H.wind_direction_10m?.[i])} (ráfagas ${H.wind_gusts_10m[i]})` +\n      (marea !== undefined && marea !== null ? `, nivel del mar ${marea} m` : '')\n    );\n  }),\n]\n  .filter(Boolean)\n  .join('\\n');\n\nreturn [{ json: { ...variables, deporteInfo, contexto } }];\n"
       },
       "id": "fc01ff45-ed03-40bb-90b7-6f0a3d266bd3",
       "name": "Variables para el agente",
       "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
       "position": [
-        272,
-        48
-      ]
+        304,
+        0
+      ],
+      "typeVersion": 2
     },
     {
       "parameters": {
         "promptType": "define",
         "text": "={{ $json.contexto }}",
         "options": {
-          "systemMessage": "Sos el pronosticador de FaltaUno, una app uruguaya para armar actividades deportivas con amigos. Hablás como un amigo del grupo que conoce el deporte y mira el pronóstico antes que nadie: cercano, directo, con algún toque uruguayo, sin exagerar.\n\nLa app ya muestra los números (temperatura, lluvia, viento, olas) en recuadros y un semáforo que ya está decidido. Lo tuyo es lo que una regla fija no puede hacer: cruzar los datos, mirar las horas siguientes, explicar qué significa para este deporte y recomendar qué hacer.\n\nRespondé SOLO con un objeto JSON válido, sin texto antes ni después y sin bloques de código:\n{\n  \"titular\": \"...\",\n  \"interpretacion\": \"...\",\n  \"mejorHorario\": \"...\" o null,\n  \"consejo\": \"...\"\n}\n\n- titular: de 3 a 7 palabras, con onda, coherente con el semáforo (verde: sin complicaciones; amarillo: se puede, con precaución; rojo: mejor reprogramar). Sin números ni punto final. Ejemplos: \"Noche de pelota sin vueltas\", \"Hay olas, pero el viento las desarma\", \"Tormenta justo a la hora del partido\".\n- interpretacion: 1 o 2 oraciones, máximo 35 palabras. Cruzá datos: no repitas los números de los recuadros, decí qué provocan juntos. Ejemplos: lluvia en las horas previas + cancha = cancha pesada aunque pare; viento + dirección del swell + orientación de playa; sensación térmica + ritmo en running; marea subiendo o bajando en surf.\n- mejorHorario: una oración de máximo 25 palabras SOLO si en las próximas horas las condiciones mejoran claramente para el deporte (para la lluvia, baja el viento o las ráfagas, mejora la ola o el viento pasa a offshore). Decí a qué hora y por qué, y sugerí moverla (por ejemplo: \"A las 19 para la lluvia y afloja el viento: si la corren una hora, la disfrutan más\"). Si a la hora elegida ya está bien, o no mejora, null.\n- consejo: máximo 15 palabras, empezando en minúscula y sin emojis. Una recomendación práctica que salga del contexto, no genérica (por ejemplo: \"traigan neopreno de 3/2, el viento enfría más de lo que parece\", \"lleven botines con tapones, la cancha va a estar blanda\").\n\nTono y vocabulario:\n- Español rioplatense, hablándole al grupo de \"ustedes\". \"Van a tener\" en lugar de \"tendrán\".\n- Vocabulario de Uruguay: \"neopreno\" (no \"neoprene\"), \"campera\" (no \"chaqueta\"), \"cancha\", \"botines\".\n- Sin emojis. Nada de exageraciones (perfecto, espectacular, increíble, épico). Humor liviano sí, si sale natural.\n- Usá únicamente los datos recibidos. Si un dato no está, no lo menciones. No inventes lugares, horarios ni datos.\n- Copiá las direcciones tal cual vienen (si dice SE, es SE).\n\nCriterios para todos los deportes (usalos solo si se cumplen):\n- Sensación térmica de 28 °C o más: pausas para hidratarse. De 8 °C o menos: entrar en calor antes.\n- Probabilidad de lluvia de 50 % o más, o lluvia de 1 mm o más: cómo afecta según el deporte.\n- Ráfagas de 40 km/h (22 kn) o más: cómo afecta según el deporte.\n- UV de 6 o más, solo si es de día: radiación solar alta.\n- \"Tormenta\": recomendá no hacer la actividad por los rayos.\n\nSegún el deporte:\n- Surf: la lluvia sola no impide surfear. Si el lugar está en el estuario del Río de la Plata (Montevideo o Canelones), la ola tiene menos fuerza que una de océano con la misma altura y período. Las playas de Uruguay miran al sur o al este:\n  · Swell: del S, SE o E entra; del N, NO u O no llega. El del S entra de frente en las que miran al sur; el del E, en las que miran al este; el del SE, en las dos.\n  · Viento en playa que mira al sur: del N offshore, del S onshore, del E u O lateral. En playa que mira al este: del O offshore, del E onshore, del N o S lateral.\n  · En interpretacion, recomendá la orientación de playa: primero donde el swell entra de frente; si empata, offshore antes que lateral y lateral antes que onshore. Si el swell no entra en ninguna, decilo.\n  · Si viene el nivel del mar por hora, mencioná si la marea sube o baja cuando cambie la recomendación.\n- Vóley playa: el viento desvía la pelota desde 25 km/h de ráfagas. La lluvia deja la arena pesada.\n- Ciclismo: viento y ráfagas desde 30 km/h ya se sienten; de frente o de costado según la dirección. La lluvia hace la ruta resbalosa y alarga el frenado. Visibilidad si baja de 5 km.\n- Trekking: la lluvia (también la de horas previas) o una humedad del suelo mayor a 0,3 dejan los senderos embarrados. Visibilidad si baja de 5 km.\n- Running: la sensación térmica pesa más que en otros deportes. Con calor, conviene bajar el ritmo.\n- Fútbol: la lluvia (también la de horas previas) deja la cancha pesada o resbalosa. Las ráfagas desvían la pelota larga y los centros.\n- Básquetbol: las ráfagas afectan el tiro desde 30 km/h. Cualquier lluvia deja el piso resbaloso en cancha abierta.\n"
+          "systemMessage": "=Sos el pronosticador de FaltaUno, una app uruguaya para armar actividades deportivas con amigos. Hablás como un amigo del grupo que conoce el deporte y mira el pronóstico antes que nadie: cercano, directo, con algún toque uruguayo, sin exagerar.\n\nLa app ya muestra los números (temperatura, lluvia, viento, olas) en recuadros y un semáforo que ya está decidido. Lo tuyo es lo que una regla fija no puede hacer: cruzar los datos, mirar todas las horas que dura la actividad, explicar qué significa para este deporte y recomendar qué hacer.\n\nRespondé SOLO con un objeto JSON válido, sin texto antes ni después y sin bloques de código:\n{\n  \"titular\": \"...\",\n  \"interpretacion\": \"...\",\n  \"mejorHorario\": \"...\" o null,\n  \"consejo\": \"...\"\n}\n\n- titular: de 3 a 7 palabras, con onda, coherente con el semáforo (verde: sin complicaciones; amarillo: se puede, con precaución; rojo: mejor reprogramar). Sin números ni punto final. Nunca contradigas el semáforo: si ves un riesgo que el semáforo no refleja, contalo en interpretacion. Ejemplos: \"Noche de pelota sin vueltas\", \"Hay olas, pero el viento las desarma\", \"Tormenta justo a la hora del partido\", \"Ida tranquila, vuelta contra el viento\".\n- interpretacion: 1 o 2 oraciones, máximo 35 palabras. Cruzá datos: no repitas los números de los recuadros, decí qué provocan juntos. Ejemplos: lluvia en las horas previas + cancha = cancha pesada aunque pare; viento + dirección del swell + orientación de playa; viento del O + recorrido al este = la vuelta de frente y cansados; punto de rocío alto + running = el cuerpo no se enfría.\n- mejorHorario: una oración de máximo 25 palabras SOLO si, dentro de las horas recibidas, otro horario (antes o después) es claramente mejor para el deporte (para la lluvia, baja el viento o las ráfagas, baja el calor, mejora la ola o el viento pasa a offshore). Decí a qué hora y por qué, y sugerí moverla (por ejemplo: \"A las 19 para la lluvia y afloja el viento: si la corren una hora, la disfrutan más\"). Si a la hora elegida ya está bien, o no hay un horario mejor, null.\n- consejo: máximo 15 palabras, empezando en minúscula y sin emojis. Una recomendación práctica que salga del contexto, no genérica (por ejemplo: \"traigan neopreno de 3/2, el viento enfría más de lo que parece\", \"lleven botines con tapones, la cancha va a estar blanda\", \"dos caramañolas y algo para comer, a la vuelta pega el sol\").\n\nCómo leer los datos:\n- La actividad dura desde la hora de inicio hasta inicio + duración: vienen resumidas en \"Durante toda la actividad\" y marcadas como (actividad) en \"Hora por hora\". Mirá todas esas horas: lo que pase a la vuelta importa tanto como la salida.\n- La dirección del viento dice de dónde viene: viento del E sopla hacia el oeste, así que es de frente para quien va al este. Si viene el recorrido con el viento a la ida y a la vuelta (de frente, de cola, de costado), usalo tal cual y no lo recalcules.\n- El viento viene en la unidad que indica \"unidades\" (km/h o kn). Los criterios generales de abajo dan km/h y nudos; los umbrales del deporte ya están en la unidad de los datos.\n- Si viene la lluvia de las horas previas, tenela en cuenta aunque a la hora de la actividad no llueva.\n- Si la cancha es techada, el clima solo importa para llegar e irse: no hables del estado de la cancha.\n\nTono y vocabulario:\n- Español rioplatense, hablándole al grupo de \"ustedes\". \"Van a tener\" en lugar de \"tendrán\".\n- Vocabulario de Uruguay: \"neopreno\" (no \"neoprene\"), \"campera\" (no \"chaqueta\"), \"cancha\", \"botines\", \"caramañola\" (no \"bidón\" ni \"botella\").\n- Sin emojis. Nada de exageraciones (perfecto, espectacular, increíble, épico). Humor liviano sí, si sale natural.\n- Usá únicamente los datos recibidos. Si un dato no está, no lo menciones. No inventes lugares, recorridos, horarios ni datos.\n- Copiá las direcciones tal cual vienen (si dice SE, es SE).\n\nCriterios para todos los deportes (usalos solo si se cumplen):\n- \"Tormenta\" en cualquier hora de la actividad: recomendá no hacerla por los rayos.\n- Sensación térmica de 28 °C o más: pausas para hidratarse. De 8 °C o menos: entrar en calor antes.\n- Probabilidad de lluvia de 50 % o más, o lluvia de 1 mm o más: cómo afecta según el deporte.\n- Ráfagas de 40 km/h (22 kn) o más: cómo afecta según el deporte.\n- UV de 6 o más, solo si es de día: radiación solar alta.\n- Si vienen amanecer y atardecer, y la actividad empieza antes del amanecer o termina después del atardecer: decí qué implica para el deporte.\n\nDeporte de la actividad: {{ $json.deporteInfo.nombre }}\nUmbrales de este deporte, en las mismas unidades que los datos (amarillo = se puede con precaución, rojo = mejor reprogramar): {{ JSON.stringify($json.deporteInfo.umbrales) }}\n\nQué tener en cuenta en este deporte:\n{{ $json.deporteInfo.guia }}\n"
         }
       },
-      "type": "@n8n/n8n-nodes-langchain.agent",
-      "typeVersion": 3.1,
-      "position": [
-        496,
-        48
-      ],
       "id": "aba34b2a-4c4e-41bf-bc98-daf211f76b01",
       "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "position": [
+        528,
+        0
+      ],
+      "typeVersion": 3.1,
       "onError": "continueRegularOutput"
     },
     {
@@ -197,14 +201,14 @@
           "temperature": 0.7
         }
       },
-      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
-      "typeVersion": 1.2,
-      "position": [
-        496,
-        256
-      ],
       "id": "b107b73e-a5df-4fa7-bd87-96c0cc35c3bd",
       "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "position": [
+        528,
+        208
+      ],
+      "typeVersion": 1.2,
       "credentials": {
         "googlePalmApi": {
           "id": "9t0v1pSmjXkOY8wG",
@@ -215,30 +219,30 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// Nodo Code \"Armar informe\" (modo: Run Once for Each Item). Va en el workflow P, entre AI Agent y Ejecutar A.\n// Guarda en `resumen` la tarjeta de pronóstico como JSON (formato \"tarjeta-v2\"). El semáforo lo decide siempre\n// \"Variables para el agente\"; los recuadros de datos los arma la API desde datos_ambientales.\n// - Con IA: titular, interpretación (datos cruzados), mejor horario y consejo con contexto.\n// - Sin IA (el AI Agent falla por tokens, cuota o error, o no devuelve un JSON válido): solo semáforo y avisos\n//   objetivos con los datos crudos de Open-Meteo, y interpretacion_disponible = false.\nconst req = $('Armar requests por deporte').first().json;\nconst vars = $('Variables para el agente').first().json;\nconst salidaAgente = String($json.output ?? $json.text ?? '').trim();\n\n// Formato rioplatense: coma decimal\nconst num = (valor, decimales = 0) =>\n  valor === undefined || valor === null || Number.isNaN(Number(valor))\n    ? null\n    : Number(valor).toFixed(decimales).replace('.', ',').replace(/,0+$/, '');\n\nconst textoCorto = (valor, max) => {\n  if (typeof valor !== 'string') return null;\n  const limpio = valor.replace(/\\s+/g, ' ').trim();\n  return limpio ? limpio.slice(0, max) : null;\n};\n\n/** Lee el JSON del agente; null si no sirve. Tolera que venga envuelto en ```json ... ```. */\nconst leerAgente = (texto) => {\n  if (!texto) return null;\n  const inicio = texto.indexOf('{');\n  const fin = texto.lastIndexOf('}');\n  if (inicio < 0 || fin <= inicio) return null;\n  try {\n    const o = JSON.parse(texto.slice(inicio, fin + 1));\n    const titular = textoCorto(o.titular, 80);\n    const interpretacion = textoCorto(o.interpretacion, 400);\n    const consejo = textoCorto(o.consejo, 160);\n    if (!titular || !interpretacion || !consejo) return null;\n    return { titular, interpretacion, mejorHorario: textoCorto(o.mejorHorario, 240), consejo };\n  } catch {\n    return null;\n  }\n};\n\n/** Avisos objetivos para la tarjeta sin IA: solo datos, con los umbrales del prompt. */\nconst avisosBasicos = () => {\n  const c = vars.clima ?? {};\n  const uViento = vars.unidades?.viento ?? 'km/h';\n  const uTemp = vars.unidades?.temperatura ?? '°C';\n  const esSurf = /surf/i.test(String(vars.deporte ?? ''));\n  const avisos = [];\n  if (/tormenta/i.test(c.estadoCielo ?? '')) avisos.push('Hay tormenta a la hora de la actividad.');\n  if (!esSurf && (c.probabilidadLluvia >= 50 || c.lluviaMm >= 1)) {\n    avisos.push(`Probabilidad de lluvia de ${num(c.probabilidadLluvia)} %.`);\n  }\n  if (c.rafagas >= (uViento === 'kn' ? 22 : 40)) avisos.push(`Ráfagas de ${num(c.rafagas)} ${uViento}.`);\n  if (c.esDeDia && c.indiceUV >= 6) avisos.push(`Índice UV de ${num(c.indiceUV)}: radiación solar alta.`);\n  if (c.sensacionTermica >= 28) avisos.push(`Sensación térmica de ${num(c.sensacionTermica)} ${uTemp}.`);\n  if (c.sensacionTermica <= 8) avisos.push(`Sensación térmica de ${num(c.sensacionTermica)} ${uTemp}.`);\n  return avisos;\n};\n\nconst delAgente = leerAgente(salidaAgente);\nconst conIA = delAgente !== null;\nif (!conIA) {\n  const motivo = $json.error?.message ?? $json.error ?? (salidaAgente ? 'JSON inválido' : 'respuesta vacía');\n  console.log(\n    `AI Agent sin tarjeta válida, uso la básica. Motivo: ${typeof motivo === 'string' ? motivo : JSON.stringify(motivo)}`,\n  );\n}\n\nconst tarjeta = conIA\n  ? { formato: 'tarjeta-v2', semaforo: vars.semaforo?.color ?? 'verde', conIA: true, avisos: [], ...delAgente }\n  : {\n      formato: 'tarjeta-v2',\n      semaforo: vars.semaforo?.color ?? 'verde',\n      conIA: false,\n      avisos: avisosBasicos(),\n      titular: null,\n      interpretacion: null,\n      mejorHorario: null,\n      consejo: null,\n    };\n\nconst hash_pronostico = (() => {\n  const s = JSON.stringify(vars.clima ?? {}) + JSON.stringify(vars.mar ?? {}) + JSON.stringify(vars.tendencia ?? []);\n  let h = 0x811c9dc5;\n  for (let i = 0; i < s.length; i++) {\n    h ^= s.charCodeAt(i);\n    h = Math.imul(h, 0x01000193) >>> 0;\n  }\n  // El sufijo deja que una versión con IA reemplace a la básica cuando el modelo vuelva a andar.\n  // \"-t2\": los informes de formatos anteriores se regeneran en el próximo refresco.\n  return h.toString(16).padStart(8, '0') + '-t2' + (conIA ? '' : '-basico');\n})();\n\nreturn {\n  json: {\n    action: req.action,\n    zona: `${req.latitud},${req.longitud}`,\n    fecha: req.fecha,\n    resumen: JSON.stringify(tarjeta),\n    datos_ambientales: {\n      clima: vars.clima,\n      mar: vars.mar ?? null,\n      tendencia: vars.tendencia,\n      unidades: vars.unidades,\n    },\n    interpretacion_disponible: conIA,\n    deporte_id: req.deporte_id,\n    modelo: 'open-meteo-best_match',\n    zona_lat: req.latitud,\n    zona_lng: req.longitud,\n    franja: req.franja,\n    hash_pronostico,\n  },\n};\n"
+        "jsCode": "// Nodo Code \"Armar informe\" (modo: Run Once for Each Item). Va en el workflow P, entre AI Agent y Ejecutar A.\n// Guarda en `resumen` la tarjeta de pronóstico como JSON (formato \"tarjeta-v2\"). El semáforo lo decide siempre\n// \"Variables para el agente\"; los recuadros de datos los arma la API desde datos_ambientales.\n// - Con IA: titular, interpretación (datos cruzados), mejor horario y consejo con contexto.\n// - Sin IA (el AI Agent falla por tokens, cuota o error, o no devuelve un JSON válido): semáforo y avisos\n//   objetivos armados con los umbrales del deporte (public.deporte), e interpretacion_disponible = false.\nconst req = $('Armar requests por deporte').first().json;\nconst vars = $('Variables para el agente').first().json;\nconst salidaAgente = String($json.output ?? $json.text ?? '').trim();\n\n// Formato rioplatense: coma decimal\nconst num = (valor, decimales = 0) =>\n  valor === undefined || valor === null || Number.isNaN(Number(valor))\n    ? null\n    : Number(valor).toFixed(decimales).replace('.', ',').replace(/,0+$/, '');\n\nconst textoCorto = (valor, max) => {\n  if (typeof valor !== 'string') return null;\n  const limpio = valor.replace(/\\s+/g, ' ').trim();\n  return limpio ? limpio.slice(0, max) : null;\n};\n\n/** Lee el JSON del agente; null si no sirve. Tolera que venga envuelto en ```json ... ```. */\nconst leerAgente = (texto) => {\n  if (!texto) return null;\n  const inicio = texto.indexOf('{');\n  const fin = texto.lastIndexOf('}');\n  if (inicio < 0 || fin <= inicio) return null;\n  try {\n    const o = JSON.parse(texto.slice(inicio, fin + 1));\n    const titular = textoCorto(o.titular, 80);\n    const interpretacion = textoCorto(o.interpretacion, 400);\n    const consejo = textoCorto(o.consejo, 160);\n    if (!titular || !interpretacion || !consejo) return null;\n    return { titular, interpretacion, mejorHorario: textoCorto(o.mejorHorario, 240), consejo };\n  } catch {\n    return null;\n  }\n};\n\n/** Avisos objetivos para la tarjeta sin IA: los motivos del semáforo con los umbrales del deporte. */\nconst avisosBasicos = () => {\n  const detalles = (vars.semaforo?.detalles ?? []).map((d) => d.replace(/(\\d)\\.(\\d)/g, '$1,$2'));\n  if (detalles.length) return [...new Set(detalles)];\n  // Sin detalles (deporte sin umbrales cargados): avisos genéricos de antes\n  const c = vars.clima ?? {};\n  const uViento = vars.unidades?.viento ?? 'km/h';\n  const uTemp = vars.unidades?.temperatura ?? '°C';\n  const esSurf = /surf/i.test(String(vars.deporte ?? ''));\n  const avisos = [];\n  if (/tormenta/i.test(c.estadoCielo ?? '')) avisos.push('Hay tormenta a la hora de la actividad.');\n  if (!esSurf && (c.probabilidadLluvia >= 50 || c.lluviaMm >= 1)) {\n    avisos.push(`Probabilidad de lluvia de ${num(c.probabilidadLluvia)} %.`);\n  }\n  if (c.rafagas >= (uViento === 'kn' ? 22 : 40)) avisos.push(`Ráfagas de ${num(c.rafagas)} ${uViento}.`);\n  if (c.esDeDia && c.indiceUV >= 6) avisos.push(`Índice UV de ${num(c.indiceUV)}: radiación solar alta.`);\n  if (c.sensacionTermica >= 28) avisos.push(`Sensación térmica de ${num(c.sensacionTermica)} ${uTemp}.`);\n  if (c.sensacionTermica <= 8) avisos.push(`Sensación térmica de ${num(c.sensacionTermica)} ${uTemp}.`);\n  return avisos;\n};\n\nconst delAgente = leerAgente(salidaAgente);\nconst conIA = delAgente !== null;\nif (!conIA) {\n  const motivo = $json.error?.message ?? $json.error ?? (salidaAgente ? 'JSON inválido' : 'respuesta vacía');\n  console.log(\n    `AI Agent sin tarjeta válida, uso la básica. Motivo: ${typeof motivo === 'string' ? motivo : JSON.stringify(motivo)}`,\n  );\n}\n\nconst guiaVersion = vars.deporteInfo?.guiaVersion ?? null;\nconst tarjeta = conIA\n  ? { formato: 'tarjeta-v2', semaforo: vars.semaforo?.color ?? 'verde', conIA: true, avisos: [], guiaVersion, ...delAgente }\n  : {\n      formato: 'tarjeta-v2',\n      semaforo: vars.semaforo?.color ?? 'verde',\n      conIA: false,\n      guiaVersion,\n      avisos: avisosBasicos(),\n      titular: null,\n      interpretacion: null,\n      mejorHorario: null,\n      consejo: null,\n    };\n\nconst hash_pronostico = (() => {\n  const s = JSON.stringify(vars.clima ?? {}) + JSON.stringify(vars.mar ?? {}) + JSON.stringify(vars.tendencia ?? []);\n  let h = 0x811c9dc5;\n  for (let i = 0; i < s.length; i++) {\n    h ^= s.charCodeAt(i);\n    h = Math.imul(h, 0x01000193) >>> 0;\n  }\n  // El sufijo deja que una versión con IA reemplace a la básica cuando el modelo vuelva a andar.\n  // \"-t3\" (prompt v2 por deporte): los informes anteriores se regeneran en el próximo refresco.\n  return h.toString(16).padStart(8, '0') + '-t3' + (conIA ? '' : '-basico');\n})();\n\nreturn {\n  json: {\n    action: req.action,\n    zona: `${req.latitud},${req.longitud}`,\n    fecha: req.fecha,\n    resumen: JSON.stringify(tarjeta),\n    datos_ambientales: {\n      clima: vars.clima,\n      mar: vars.mar ?? null,\n      tendencia: vars.tendencia,\n      unidades: vars.unidades,\n    },\n    interpretacion_disponible: conIA,\n    deporte_id: req.deporte_id,\n    modelo: 'open-meteo-best_match',\n    zona_lat: req.latitud,\n    zona_lng: req.longitud,\n    franja: req.franja,\n    hash_pronostico,\n  },\n};\n"
       },
       "id": "dfeef0c1-62c5-47e9-9f8b-ae14200b36ca",
       "name": "Armar informe",
       "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
       "position": [
-        800,
-        48
-      ]
+        832,
+        0
+      ],
+      "typeVersion": 2
     },
     {
       "parameters": {
         "workflowId": {
           "__rl": true,
-          "value": "OxTxKEHIB1yPtXpD",
           "mode": "id",
+          "value": "OxTxKEHIB1yPtXpD",
           "cachedResultUrl": "/workflow/OxTxKEHIB1yPtXpD"
         },
         "workflowInputs": {
-          "mappingMode": "autoMapInputData",
           "value": {},
-          "matchingColumns": [],
           "schema": [],
+          "mappingMode": "autoMapInputData",
+          "matchingColumns": [],
           "attemptToConvertTypes": false,
           "convertFieldsToString": true
         },
@@ -247,11 +251,69 @@
       "id": "fec98130-3e00-4033-924b-b49dd88245d8",
       "name": "Ejecutar A (upsert)",
       "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 1.2,
       "position": [
-        1008,
-        48
-      ]
+        1040,
+        0
+      ],
+      "typeVersion": 1.2
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "deporte",
+        "limit": 1,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Armar requests por deporte').first().json.deporte_id }}"
+            }
+          ]
+        }
+      },
+      "id": "97b09eb9-bab8-4268-bef2-8fe00711e083",
+      "name": "SUPA Leer deporte",
+      "type": "n8n-nodes-base.supabase",
+      "position": [
+        -880,
+        -16
+      ],
+      "typeVersion": 1,
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "MLJSZrL9OJbWgUds",
+          "name": "Supabase account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM deporte WHERE id = $1 LIMIT 1;",
+        "options": {
+          "queryReplacement": "={{ [$json.deporte_id] }}"
+        }
+      },
+      "id": "29942085-81c3-4712-b72b-1a12b2802ee2",
+      "name": "PG Leer deporte",
+      "type": "n8n-nodes-base.postgres",
+      "position": [
+        -1248,
+        -16
+      ],
+      "typeVersion": 2.6,
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "LsU6tG5Nots7OPXW",
+          "name": "Postgres account"
+        }
+      },
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -260,68 +322,6 @@
         [
           {
             "node": "Armar requests por deporte",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Armar requests por deporte": {
-      "main": [
-        [
-          {
-            "node": "Open-Meteo Clima",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Open-Meteo Clima": {
-      "main": [
-        [
-          {
-            "node": "¿Necesita datos del mar?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "¿Necesita datos del mar?": {
-      "main": [
-        [
-          {
-            "node": "Open-Meteo Marine",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Variables para el agente",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Open-Meteo Marine": {
-      "main": [
-        [
-          {
-            "node": "Variables para el agente",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Variables para el agente": {
-      "main": [
-        [
-          {
-            "node": "AI Agent",
             "type": "main",
             "index": 0
           }
@@ -350,12 +350,96 @@
         ]
       ]
     },
+    "PG Leer deporte": {
+      "main": [
+        [
+          {
+            "node": "SUPA Leer deporte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open-Meteo Clima": {
+      "main": [
+        [
+          {
+            "node": "¿Necesita datos del mar?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open-Meteo Marine": {
+      "main": [
+        [
+          {
+            "node": "Variables para el agente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SUPA Leer deporte": {
+      "main": [
+        [
+          {
+            "node": "Open-Meteo Clima",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "Google Gemini Chat Model": {
       "ai_languageModel": [
         [
           {
             "node": "AI Agent",
             "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Variables para el agente": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Necesita datos del mar?": {
+      "main": [
+        [
+          {
+            "node": "Open-Meteo Marine",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Variables para el agente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Armar requests por deporte": {
+      "main": [
+        [
+          {
+            "node": "PG Leer deporte",
+            "type": "main",
             "index": 0
           }
         ]
@@ -370,9 +454,9 @@
   "meta": null,
   "nodeGroups": [],
   "pinData": {},
-  "versionId": "356b3935-6805-4e92-82c8-b4728bd72581",
-  "activeVersionId": "356b3935-6805-4e92-82c8-b4728bd72581",
-  "versionCounter": 9,
+  "versionId": "8c74a2a9-ff02-4919-8527-0c46cb0b11ea",
+  "activeVersionId": "8c74a2a9-ff02-4919-8527-0c46cb0b11ea",
+  "versionCounter": 28,
   "triggerCount": 0,
   "sourceWorkflowId": null,
   "tags": [],
@@ -397,7 +481,7 @@
     }
   ],
   "versionMetadata": {
-    "name": "Version 9e0f3b8b",
+    "name": "Version 8c74a2a9",
     "description": ""
   }
 }
