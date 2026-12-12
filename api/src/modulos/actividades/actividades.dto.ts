@@ -14,7 +14,9 @@ import type {
   DetalleDeActividad,
   PaginaDeParticipantes,
   ParticipanteDeActividad,
+  PronosticoDeActividad,
 } from './actividades.repositorio';
+import { armarTarjeta, tarjetaComoTexto, type TarjetaPronostico } from '../pronostico/tarjeta-pronostico';
 
 /** CU08: la búsqueda se muestra de a 10 actividades. */
 export const TAMANO_PAGINA_BUSQUEDA = 10;
@@ -214,7 +216,10 @@ export const esquemaPaginaParticipantes = z.object({
 });
 
 export interface PronosticoDto {
+  /** Texto del pronóstico. Si hay tarjeta, es su versión en texto (para clientes que todavía no la muestran). */
   resumen: string;
+  /** CU15: tarjeta con semáforo, datos destacados y textos; null en informes viejos (solo texto). */
+  tarjeta: TarjetaPronostico | null;
   nivelRecomendado: null;
   interpretacionDisponible: boolean;
   fechaGeneracion: string;
@@ -282,18 +287,22 @@ export function aDetalleActividadDto(detalle: DetalleDeActividad, usuarioId: str
     cuposOcupados: actividad.cuposOcupados,
     organizador,
     costoEstimadoCentesimos: actividad.costoEstimadoCentesimos,
-    pronostico:
-      pronostico === null
-        ? null
-        : {
-            resumen: pronostico.resumen,
-            // El web lo valida como nivel o null; el nivel recomendado todavía no se calcula.
-            nivelRecomendado: null,
-            interpretacionDisponible: pronostico.interpretacionDisponible,
-            fechaGeneracion: pronostico.fechaGeneracion.toISOString(),
-          },
+    pronostico: pronostico === null ? null : aPronosticoDto(pronostico, actividad.deporte.nombre),
     miRol: rol,
     opciones: actividad.opcionesPara(rol),
+  };
+}
+
+/** CU15: si el informe trae tarjeta, se arma con los datos de la actividad; si no, queda el texto de antes. */
+function aPronosticoDto(pronostico: PronosticoDeActividad, deporte: string): PronosticoDto {
+  const tarjeta = armarTarjeta(pronostico.resumen, pronostico.datosAmbientales, deporte);
+  return {
+    resumen: tarjeta === null ? pronostico.resumen : tarjetaComoTexto(tarjeta),
+    tarjeta,
+    // El web lo valida como nivel o null; el nivel recomendado todavía no se calcula.
+    nivelRecomendado: null,
+    interpretacionDisponible: pronostico.interpretacionDisponible,
+    fechaGeneracion: pronostico.fechaGeneracion.toISOString(),
   };
 }
 

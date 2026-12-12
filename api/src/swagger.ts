@@ -158,7 +158,56 @@ export const documentoSwagger = {
             nullable: true,
             description: 'null si no hay información ambiental disponible.',
             properties: {
-              resumen: { type: 'string' },
+              resumen: { type: 'string', description: 'Texto del pronóstico. Si hay tarjeta, es su versión en texto.' },
+              tarjeta: {
+                type: 'object',
+                nullable: true,
+                description: 'CU15: tarjeta del pronóstico. null en informes viejos, que solo traen texto.',
+                properties: {
+                  semaforo: { type: 'string', enum: ['verde', 'amarillo', 'rojo'] },
+                  veredicto: { type: 'string', example: 'Sin complicaciones' },
+                  conIA: {
+                    type: 'boolean',
+                    description: 'false: respaldo sin IA; titular, interpretación, mejor horario y consejo son null.',
+                  },
+                  titular: { type: 'string', nullable: true, example: 'Noche de pelota sin vueltas' },
+                  datos: {
+                    type: 'array',
+                    maxItems: 4,
+                    items: {
+                      type: 'object',
+                      properties: {
+                        icono: { type: 'string', example: '💧' },
+                        valor: { type: 'string', example: '0' },
+                        unidad: { type: 'string', example: '%' },
+                        etiqueta: { type: 'string', example: 'Lluvia' },
+                      },
+                    },
+                  },
+                  avisos: { type: 'array', items: { type: 'string' }, description: 'Solo sin IA: avisos objetivos.' },
+                  interpretacion: { type: 'string', nullable: true },
+                  mejorHorario: {
+                    type: 'object',
+                    nullable: true,
+                    properties: {
+                      texto: { type: 'string' },
+                      horas: {
+                        type: 'array',
+                        items: {
+                          type: 'object',
+                          properties: {
+                            hora: { type: 'string', example: '19:00' },
+                            probabilidadLluvia: { type: 'integer' },
+                            viento: { type: 'integer' },
+                            unidadViento: { type: 'string', example: 'km/h' },
+                          },
+                        },
+                      },
+                    },
+                  },
+                  consejo: { type: 'string', nullable: true },
+                },
+              },
               interpretacionDisponible: { type: 'boolean' },
               fechaGeneracion: { type: 'string', format: 'date-time' },
             },
