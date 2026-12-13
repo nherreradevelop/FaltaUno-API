@@ -827,6 +827,27 @@ function agregarFiltros(consulta: ConsultaConFiltros, filtros: FiltrosDeBusqueda
   if (filtros.franjas.length > 0) {
     consulta.condiciones.push(condicionDeFranjas(consulta, filtros)); // A4
   }
+  if (filtros.texto) {
+    consulta.condiciones.push(condicionDeTexto(consulta, filtros.texto));
+  }
+}
+
+// Tildes que se ignoran al buscar: "pando" encuentra "Pandó" y viceversa (sin la extensión unaccent)
+const CON_TILDE = 'áéíóúüàèìòùâêîôû';
+const SIN_TILDE = 'aeiouuaeiouaeiou';
+
+function sinTildes(expresion: string): string {
+  return `translate(lower(${expresion}), '${CON_TILDE}', '${SIN_TILDE}')`;
+}
+
+/** Búsqueda por nombre de la actividad o por lugar (dirección del destino o departamento). */
+function condicionDeTexto(consulta: ConsultaConFiltros, texto: string): string {
+  // % y _ son comodines de LIKE: se escapan para buscarlos como texto
+  const escapado = texto.toLowerCase().replace(/[\\%_]/g, (caracter) => `\\${caracter}`);
+  const patron = consulta.parametro(`%${escapado}%`);
+  const buscado = sinTildes(`${patron}::text`);
+  const campos = ['a.nombre', 'a.destino_direccion', 'a.departamento'];
+  return `(${campos.map((campo) => `${sinTildes(campo)} LIKE ${buscado}`).join(' OR ')})`;
 }
 
 function condicionDeFranjas(consulta: ConsultaConFiltros, filtros: FiltrosDeBusqueda): string {
@@ -842,8 +863,9 @@ function condicionDeFranjas(consulta: ConsultaConFiltros, filtros: FiltrosDeBusq
  * RN1: primero por día (hora de Uruguay) y, dentro del mismo día, por cercanía del destino a la ubicación del usuario.
  * Sin ubicación (no dio permiso), solo por fecha y hora.
  */
+/** Orden elegido por el usuario. Sin ubicación, "recomendadas" y "cercanas" quedan por fecha (RN1). */
 function ordenDeLaBusqueda(consulta: ConsultaConFiltros, filtros: FiltrosDeBusqueda): string {
-  if (!filtros.ubicacion) {
+  if (!filtros.ubicacion || filtros.orden === 'proximas') {
     return 'a.fecha_hora_inicio, a.id';
   }
   const lat = consulta.parametro(filtros.ubicacion.lat);
@@ -853,6 +875,9 @@ function ordenDeLaBusqueda(consulta: ConsultaConFiltros, filtros: FiltrosDeBusqu
            power(sin(radians(a.destino_lat::float8 - ${lat}::float8) / 2), 2)
            + cos(radians(${lat}::float8)) * cos(radians(a.destino_lat::float8))
            * power(sin(radians(a.destino_lng::float8 - ${lng}::float8) / 2), 2)))`;
+  if (filtros.orden === 'cercanas') {
+    return `${distanciaAlDestino}, a.fecha_hora_inicio, a.id`;
+  }
   return `${INICIO_EN_HORA_LOCAL}::date, ${distanciaAlDestino}, a.fecha_hora_inicio, a.id`;
 }
 

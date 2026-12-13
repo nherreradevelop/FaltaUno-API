@@ -24,8 +24,27 @@ describe('CU08 – Filtros de la búsqueda', () => {
       desde: undefined,
       hasta: undefined,
       cupoMaximo: undefined,
+      texto: undefined,
+      orden: 'recomendadas',
       ubicacion: undefined,
     });
+  });
+
+  it('búsqueda: el texto llega sin espacios de más y vacío equivale a sin búsqueda', () => {
+    expect(filtrosDe({ texto: '  La Paloma ' })).toMatchObject({ texto: 'La Paloma' });
+    expect(filtrosDe({ texto: '   ' }).texto).toBeUndefined();
+  });
+
+  it('búsqueda: con menos de dos letras o más de 100 caracteres responde 400', () => {
+    expect(() => filtrosDe({ texto: 'a' })).toThrow(expect.objectContaining({ estado: 400 }));
+    expect(() => filtrosDe({ texto: 'x'.repeat(101) })).toThrow(expect.objectContaining({ estado: 400 }));
+  });
+
+  it('orden: admite recomendadas, proximas y cercanas; otro valor responde 400', () => {
+    for (const orden of ['recomendadas', 'proximas', 'cercanas']) {
+      expect(filtrosDe({ orden })).toMatchObject({ orden });
+    }
+    expect(() => filtrosDe({ orden: 'precio' })).toThrow(expect.objectContaining({ estado: 400 }));
   });
 
   it('RN5: los filtros con varios valores llegan separados por coma', () => {
