@@ -87,6 +87,16 @@ const fechaSinHora = z
   .refine((valor) => !Number.isNaN(Date.parse(`${valor}T00:00:00Z`)), 'La fecha no es válida.')
   .optional();
 
+/** Largo mínimo de la búsqueda por texto: con una sola letra coincidiría casi todo. */
+export const LARGO_MINIMO_DE_BUSQUEDA = 2;
+
+/**
+ * Orden de la lista. recomendadas: por día y, dentro del día, por cercanía (RN1, el orden de siempre).
+ * proximas: por fecha y hora. cercanas: por distancia al destino (sin ubicación, por fecha).
+ */
+export const ORDENES_DE_BUSQUEDA = ['recomendadas', 'proximas', 'cercanas'] as const;
+export type OrdenDeBusqueda = (typeof ORDENES_DE_BUSQUEDA)[number];
+
 /** CU08 FP, A1 a A6: filtros de la búsqueda (query string). Todos son opcionales y se combinan (RN4). */
 export const esquemaBusqueda = z
   .object({
@@ -108,6 +118,17 @@ export const esquemaBusqueda = z
       .int('La cantidad de personas tiene que ser un número entero.')
       .min(1, 'La cantidad de personas tiene que ser al menos 1.')
       .optional(),
+    // Búsqueda por nombre de la actividad o por lugar (dirección del destino y departamento). Vacía: sin filtro.
+    texto: z
+      .string()
+      .trim()
+      .max(100, 'La búsqueda puede tener hasta 100 caracteres.')
+      .optional()
+      .transform((valor) => (valor ? valor : undefined))
+      .refine((valor) => valor === undefined || valor.length >= LARGO_MINIMO_DE_BUSQUEDA, {
+        message: `Escribí al menos ${LARGO_MINIMO_DE_BUSQUEDA} letras para buscar.`,
+      }),
+    orden: z.enum(ORDENES_DE_BUSQUEDA, { message: 'Orden inválido.' }).default('recomendadas'),
     // Ubicación del usuario (GPS o navegador), solo para ordenar por cercanía (RN1). Si no dio permiso, no se envía.
     lat: z.coerce.number().min(-90).max(90).optional(),
     lng: z.coerce.number().min(-180).max(180).optional(),
@@ -135,6 +156,10 @@ export interface FiltrosDeBusqueda {
   desde?: string;
   hasta?: string;
   cupoMaximo?: number;
+  /** Nombre o lugar; sin tildes ni mayúsculas. */
+  texto?: string;
+  /** Sin valor: recomendadas. */
+  orden?: OrdenDeBusqueda;
   ubicacion?: { lat: number; lng: number };
 }
 
@@ -149,6 +174,8 @@ export function aFiltrosDeBusqueda(datos: DatosBusqueda): FiltrosDeBusqueda {
     desde: datos.desde,
     hasta: datos.hasta,
     cupoMaximo: datos.cupoMaximo,
+    texto: datos.texto,
+    orden: datos.orden,
     ubicacion: tieneUbicacion ? { lat: datos.lat!, lng: datos.lng! } : undefined,
   };
 }
