@@ -11,6 +11,6 @@ export class DeportesServicio {
   /** CU08 A1: deportes activos del catálogo, para el filtro de la búsqueda. */
   async listarActivos(): Promise<DeporteDto[]> {
     const deportes = await this.deportes.listarActivos();
-    return deportes.map((deporte) => ({ id: deporte.id, nombre: deporte.nombre }));
+    return deportes.map((deporte) => ({ id: deporte.id, nombre: deporte.nombre, icono: deporte.icono }));
   }
 }
