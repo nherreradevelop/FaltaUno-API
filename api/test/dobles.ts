@@ -231,8 +231,8 @@ export class ActividadesEnMemoria implements RepositorioActividades {
   }
 }
 
-export function crearDeporte(id: number, nombre: string): Deporte {
-  return new Deporte(id, nombre);
+export function crearDeporte(id: number, nombre: string, icono: string | null = null): Deporte {
+  return new Deporte(id, nombre, icono);
 }
 
 export const MAXIMO_INTENTOS = 5;
