@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-13T12:36:31.791Z",
+  "updatedAt": "2026-12-13T12:54:03.545Z",
   "createdAt": "2026-12-10T00:46:44.367Z",
   "id": "vkhdGiU8TYMT6Tur",
   "name": "FaltaUno - C schedule 12h (refresco de pronósticos)",
@@ -31,7 +31,7 @@
       "parameters": {
         "inputSource": "passthrough"
       },
-      "id": "796649bf-d553-4e17-86c8-6652f02f1b5e",
+      "id": "89a794ca-554c-492e-b9f0-d2ffd4ce1236",
       "name": "Ejecutar a mano",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.1,
@@ -43,10 +43,10 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "-- CU15: actividades programadas que todavía no empezaron y están dentro del rango del pronóstico\nSELECT a.id,\n       a.deporte_id,\n       d.nombre AS deporte_nombre,\n       a.destino_lat::float8 AS destino_lat,\n       a.destino_lng::float8 AS destino_lng,\n       a.fecha_hora_inicio\nFROM actividad a\nJOIN deporte d ON d.id = a.deporte_id\nWHERE a.estado = 'programada'\n  AND a.fecha_hora_inicio > now()\n  AND a.fecha_hora_inicio < now() + interval '16 days'\n  AND a.destino_lat IS NOT NULL\n  AND a.destino_lng IS NOT NULL\nORDER BY a.fecha_hora_inicio;",
+        "query": "-- CU15: actividades programadas que todavía no empezaron y están dentro del rango del pronóstico\nSELECT a.id,\n       a.deporte_id,\n       d.nombre AS deporte_nombre,\n       a.destino_lat::float8 AS destino_lat,\n       a.destino_lng::float8 AS destino_lng,\n       a.fecha_hora_inicio\nFROM actividad a\nJOIN deporte d ON d.id = a.deporte_id\nWHERE a.estado = 'programada'\n  AND a.fecha_hora_inicio > now()\n  AND a.fecha_hora_inicio < now() + interval '7 days'\n  AND a.destino_lat IS NOT NULL\n  AND a.destino_lng IS NOT NULL\nORDER BY a.fecha_hora_inicio;",
         "options": {}
       },
-      "id": "df58da97-d6d8-40d0-bafc-73b4f85b6afa",
+      "id": "bb8ea06c-21bf-4c82-a6b6-2c6dc806e5ef",
       "name": "PG Actividades programadas",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6,
@@ -69,7 +69,7 @@
         "returnAll": true,
         "filterType": "none"
       },
-      "id": "8ec7c614-82c2-4d9e-935e-4e218ed6aadd",
+      "id": "b87dd47f-60dc-47e0-88c8-dce012ad926e",
       "name": "SUPA Deportes",
       "type": "n8n-nodes-base.supabase",
       "typeVersion": 1,
@@ -93,7 +93,7 @@
         "filterType": "string",
         "filterString": "estado=eq.programada"
       },
-      "id": "180d47f6-9546-4cc5-b3dd-449e1ed9fda4",
+      "id": "e4e34eb6-0c3d-43d5-acf0-81eab1c318c5",
       "name": "SUPA Actividades programadas",
       "type": "n8n-nodes-base.supabase",
       "typeVersion": 1,
@@ -111,9 +111,9 @@
     },
     {
       "parameters": {
-        "jsCode": "// Agrupa las actividades programadas por la clave del informe (deporte, celda de 0.25°, fecha local y franja),\n// igual que P y la API, para pedir un solo pronóstico por clave aunque varias actividades la compartan.\n// Las filas vienen de \"PG Actividades programadas\" o, si Postgres falló, de \"SUPA Actividades programadas\".\n// DateTime (Luxon) viene global en el nodo Code\nconst ZONA_HORARIA = 'America/Montevideo';\nconst DIAS_PRONOSTICO = 16;\n\n// Nombres de deporte del fallback de Supabase (en Postgres ya vienen en la fila)\nconst nombresDeDeporte = {};\ntry {\n  for (const item of $('SUPA Deportes').all()) nombresDeDeporte[item.json.id] = item.json.nombre;\n} catch (e) {\n  // el fallback no se ejecutó: las filas vienen de Postgres\n}\n\nconst celda = (x) => Math.round(Number(x) * 4) / 4;\nconst franjaDe = (hora) => {\n  if (hora < 12) return 'manana';\n  if (hora < 19) return 'tarde';\n  return 'noche';\n};\n\nconst ahora = DateTime.now();\nconst limite = ahora.plus({ days: DIAS_PRONOSTICO });\nconst grupos = new Map();\n\nfor (const { json: fila } of $input.all()) {\n  if (!fila.id) continue; // ítem vacío: no hay filas\n  const inicio = DateTime.fromISO(new Date(fila.fecha_hora_inicio).toISOString()).setZone(ZONA_HORARIA);\n  const deporte = fila.deporte_nombre ?? nombresDeDeporte[fila.deporte_id];\n  const lat = Number(fila.destino_lat);\n  const lng = Number(fila.destino_lng);\n  if (!inicio.isValid || !deporte || !Number.isFinite(lat) || !Number.isFinite(lng)) continue;\n  if (inicio <= ahora || inicio >= limite) continue; // el fallback de Supabase no filtra por fecha\n\n  const fecha = inicio.toISODate();\n  const franja = franjaDe(inicio.hour);\n  const clave = [fila.deporte_id, celda(lat), celda(lng), fecha, franja].join('|');\n\n  if (!grupos.has(clave)) {\n    grupos.set(clave, {\n      action: 'update',\n      deporte,\n      latitud: lat,\n      longitud: lng,\n      fechaHoraInicio: inicio.toUTC().toISO(),\n      clave,\n      actividadIds: [],\n    });\n  }\n  grupos.get(clave).actividadIds.push(fila.id);\n}\n\n// actividadIds va como texto separado por comas: así viaja igual a Postgres (string_to_array) y a Supabase (in.(...))\nreturn [...grupos.values()].map((grupo) => ({ json: { ...grupo, actividadIds: grupo.actividadIds.join(',') } }));"
+        "jsCode": "// Agrupa las actividades programadas por la clave del informe (deporte, celda de 0.25°, fecha local y franja),\n// igual que P y la API, para pedir un solo pronóstico por clave aunque varias actividades la compartan.\n// Las filas vienen de \"PG Actividades programadas\" o, si Postgres falló, de \"SUPA Actividades programadas\".\n// DateTime (Luxon) viene global en el nodo Code\nconst ZONA_HORARIA = 'America/Montevideo';\nconst DIAS_PRONOSTICO = 7;\n\n// Nombres de deporte del fallback de Supabase (en Postgres ya vienen en la fila)\nconst nombresDeDeporte = {};\ntry {\n  for (const item of $('SUPA Deportes').all()) nombresDeDeporte[item.json.id] = item.json.nombre;\n} catch (e) {\n  // el fallback no se ejecutó: las filas vienen de Postgres\n}\n\nconst celda = (x) => Math.round(Number(x) * 4) / 4;\nconst franjaDe = (hora) => {\n  if (hora < 12) return 'manana';\n  if (hora < 19) return 'tarde';\n  return 'noche';\n};\n\nconst ahora = DateTime.now();\nconst limite = ahora.plus({ days: DIAS_PRONOSTICO });\nconst grupos = new Map();\n\nfor (const { json: fila } of $input.all()) {\n  if (!fila.id) continue; // ítem vacío: no hay filas\n  const inicio = DateTime.fromISO(new Date(fila.fecha_hora_inicio).toISOString()).setZone(ZONA_HORARIA);\n  const deporte = fila.deporte_nombre ?? nombresDeDeporte[fila.deporte_id];\n  const lat = Number(fila.destino_lat);\n  const lng = Number(fila.destino_lng);\n  if (!inicio.isValid || !deporte || !Number.isFinite(lat) || !Number.isFinite(lng)) continue;\n  if (inicio <= ahora || inicio >= limite) continue; // el fallback de Supabase no filtra por fecha\n\n  const fecha = inicio.toISODate();\n  const franja = franjaDe(inicio.hour);\n  const clave = [fila.deporte_id, celda(lat), celda(lng), fecha, franja].join('|');\n\n  if (!grupos.has(clave)) {\n    grupos.set(clave, {\n      action: 'update',\n      deporte,\n      latitud: lat,\n      longitud: lng,\n      fechaHoraInicio: inicio.toUTC().toISO(),\n      clave,\n      actividadIds: [],\n    });\n  }\n  grupos.get(clave).actividadIds.push(fila.id);\n}\n\n// actividadIds va como texto separado por comas: así viaja igual a Postgres (string_to_array) y a Supabase (in.(...))\nreturn [...grupos.values()].map((grupo) => ({ json: { ...grupo, actividadIds: grupo.actividadIds.join(',') } }));"
       },
-      "id": "1aacdc67-3e2e-4bde-9413-a24c0be4656e",
+      "id": "c5024e3b-886c-48de-9f57-255a871aec76",
       "name": "Agrupar por clave",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -126,7 +126,7 @@
       "parameters": {
         "options": {}
       },
-      "id": "49467d7d-45fb-4ad5-be58-883a9544f93d",
+      "id": "c05881e4-dbf8-48ef-bb30-d65a2f70000a",
       "name": "Por cada clave",
       "type": "n8n-nodes-base.splitInBatches",
       "typeVersion": 3,
@@ -153,7 +153,7 @@
         },
         "options": {}
       },
-      "id": "48ce9cf0-2df6-4cf8-8b29-a034ab2db67c",
+      "id": "91880dea-489a-439f-81fe-954247de4e34",
       "name": "Ejecutar P (update)",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
@@ -188,7 +188,7 @@
         },
         "options": {}
       },
-      "id": "41dc4aa7-611a-40cf-a59d-4b1c7d49ea4a",
+      "id": "70c2af9f-68e6-41b6-9a64-fe13593447f5",
       "name": "¿Hay informe?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -205,7 +205,7 @@
           "queryReplacement": "={{ [$json.id, $('Por cada clave').first().json.actividadIds] }}"
         }
       },
-      "id": "ad8c3edc-0b51-4672-a235-6ef11c7c418e",
+      "id": "69681258-0da2-4d88-98b3-66acab30b984",
       "name": "PG Enlazar actividades",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6,
@@ -236,7 +236,7 @@
           ]
         }
       },
-      "id": "4510ceab-b26a-47b2-84f3-2fca48ed0d1f",
+      "id": "9676b897-8176-42e0-9d27-26b87ac1436d",
       "name": "SUPA Enlazar actividades (fallback)",
       "type": "n8n-nodes-base.supabase",
       "typeVersion": 1,
@@ -256,11 +256,11 @@
     },
     {
       "parameters": {
-        "content": "## C – refresco de pronósticos (CU15)\nCada 12 h toma las actividades **programadas** de los próximos 16 días (Postgres; si falla, Supabase), las agrupa por la clave del informe y llama a P una vez por clave, de a una (evita choques en el insert de A). Después enlaza cada actividad con el informe que devolvió A (`actividad.informe_pronostico_id`).",
+        "content": "## C – refresco de pronósticos (CU15)\nCada 12 h toma las actividades **programadas** de los próximos 7 días (Postgres; si falla, Supabase), las agrupa por la clave del informe y llama a P una vez por clave, de a una (evita choques en el insert de A). Después enlaza cada actividad con el informe que devolvió A (`actividad.informe_pronostico_id`).",
         "height": 176,
         "width": 520
       },
-      "id": "83cc98ed-77a4-478f-b571-414a1c7d897f",
+      "id": "96179d26-de87-4b58-8e6f-bce9cde40189",
       "name": "Nota",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
@@ -432,8 +432,8 @@
   "meta": null,
   "nodeGroups": [],
   "pinData": {},
-  "versionId": "ae97e880-dca9-4a85-b0e7-d0efc3384ea8",
-  "activeVersionId": "ae97e880-dca9-4a85-b0e7-d0efc3384ea8",
+  "versionId": "5cd285e1-0956-46bf-add2-092ab4b729dd",
+  "activeVersionId": "5cd285e1-0956-46bf-add2-092ab4b729dd",
   "versionCounter": 4,
   "triggerCount": 1,
   "sourceWorkflowId": null,
