@@ -88,6 +88,7 @@ interface FilaActividadEncontrada {
   nombre: string;
   deporte_id: number;
   deporte_nombre: string;
+  deporte_icono: string | null;
   estado: EstadoActividad;
   fecha_hora_inicio: Date;
   nivel: NivelActividad;
@@ -413,7 +414,7 @@ export class ActividadesRepositorio {
     const desplazamiento = consulta.parametro((pagina - 1) * tamanoPagina);
 
     const resultado = await this.db.query<FilaActividadEncontrada>(
-      `SELECT a.id, a.nombre, a.deporte_id, d.nombre AS deporte_nombre, a.estado, a.fecha_hora_inicio, a.nivel,
+      `SELECT a.id, a.nombre, a.deporte_id, d.nombre AS deporte_nombre, d.icono AS deporte_icono, a.estado, a.fecha_hora_inicio, a.nivel,
               a.descripcion, a.origen_direccion, a.origen_lat, a.origen_lng, a.destino_direccion, a.destino_lat,
               a.destino_lng, a.departamento, a.cupo_maximo, a.costo_estimado, a.organizador_id,
               a.organizador_tiene_vehiculo, a.requiere_vehiculo,
@@ -886,7 +887,7 @@ function aActividadEncontrada(fila: FilaActividadEncontrada): ActividadEncontrad
   const actividad = new Actividad(
     fila.id,
     fila.nombre,
-    new Deporte(fila.deporte_id, fila.deporte_nombre),
+    new Deporte(fila.deporte_id, fila.deporte_nombre, fila.deporte_icono),
     fila.estado,
     fila.fecha_hora_inicio,
     fila.nivel,

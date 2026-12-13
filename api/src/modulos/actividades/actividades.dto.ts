@@ -184,10 +184,13 @@ export function aFiltrosDeBusqueda(datos: DatosBusqueda): FiltrosDeBusqueda {
 export interface ActividadEncontradaDto {
   id: string;
   nombre: string;
-  deporte: { id: number; nombre: string };
+  deporte: { id: number; nombre: string; icono: string | null };
   fechaHoraInicio: string;
   departamento: string;
   nivel: NivelActividad;
+  /** Lugares totales y ocupados, para dibujar los puntos de la tarjeta (lo mismo que el detalle). */
+  cupoMaximo: number;
+  cuposOcupados: number;
   cuposLibres: number;
   /** El organizador declaró que tiene vehículo; no garantiza asientos disponibles. */
   tieneVehiculo: boolean;
@@ -212,10 +215,12 @@ export function aActividadEncontradaDto(encontrada: ActividadEncontrada, usuario
   return {
     id: actividad.id,
     nombre: actividad.nombre,
-    deporte: { id: actividad.deporte.id, nombre: actividad.deporte.nombre },
+    deporte: { id: actividad.deporte.id, nombre: actividad.deporte.nombre, icono: actividad.deporte.icono },
     fechaHoraInicio: actividad.fechaHoraInicio.toISOString(),
     departamento: actividad.departamento,
     nivel: actividad.nivel,
+    cupoMaximo: actividad.cupoMaximo,
+    cuposOcupados: actividad.cuposOcupados,
     cuposLibres: actividad.cuposLibres(),
     tieneVehiculo: encontrada.tieneVehiculo,
     requiereVehiculo: encontrada.requiereVehiculo,
