@@ -261,7 +261,7 @@ export interface PronosticoDto {
 export interface DetalleActividadDto {
   id: string;
   nombre: string;
-  deporte: { id: number; nombre: string };
+  deporte: { id: number; nombre: string; icono: string | null };
   /** RN4: Programada, Iniciada, Archivada o Cancelada. */
   estado: EstadoActividad;
   fechaHoraInicio: string;
@@ -307,7 +307,7 @@ export function aDetalleActividadDto(detalle: DetalleDeActividad, usuarioId: str
   return {
     id: actividad.id,
     nombre: actividad.nombre,
-    deporte: { id: actividad.deporte.id, nombre: actividad.deporte.nombre },
+    deporte: { id: actividad.deporte.id, nombre: actividad.deporte.nombre, icono: actividad.deporte.icono },
     estado: actividad.estado,
     fechaHoraInicio: actividad.fechaHoraInicio.toISOString(),
     fechaLimiteGastos: fechaLimiteGastos === null ? null : fechaLimiteGastos.toISOString(),
