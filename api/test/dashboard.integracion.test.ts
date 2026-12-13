@@ -117,6 +117,41 @@ integracion('CU08 dashboard – secciones con PostgreSQL real', () => {
     expect((await ids('otras', [])).ids).toHaveLength(2);
   });
 
+  async function actividadEn(nombre: string, direccion: string, departamento: string, lat: number, lng: number, horas: number) {
+    const id = await actividad(nombre, otro, surf, false, horas);
+    await db.query(
+      'UPDATE actividad SET destino_direccion = $2, departamento = $3, destino_lat = $4, destino_lng = $5 WHERE id = $1',
+      [id, direccion, departamento, lat, lng],
+    );
+    return id;
+  }
+
+  async function buscar(cambios: Partial<FiltrosDeBusqueda>) {
+    const resultado = await repositorio.buscarDisponibles({ ...filtros, grupo: 'otras', ...cambios }, 1, 10, yo);
+    return resultado.actividades.map((encontrada) => encontrada.actividad.id);
+  }
+
+  it('búsqueda: encuentra por nombre, dirección del destino o departamento, sin importar tildes ni mayúsculas', async () => {
+    const paloma = await actividadEn('Surf al amanecer', 'Playa La Balconada', 'Rocha', -34.66, -54.16, 24);
+    const pando = await actividadEn('Remada en Pandó', 'Arroyo Pando', 'Canelones', -34.72, -55.95, 48);
+    const ciudad = await actividadEn('Trekking urbano', 'Rambla', 'Montevideo', -34.9, -56.2, 72);
+    expect(await buscar({ texto: 'AMANECER' })).toEqual([paloma]);
+    expect(await buscar({ texto: 'balconada' })).toEqual([paloma]);
+    expect(await buscar({ texto: 'pando' })).toEqual([pando]);
+    expect(await buscar({ texto: 'montevideo' })).toEqual([ciudad]);
+    // % es un comodín de LIKE: se busca como texto, así que "al%amanecer" no coincide con "al amanecer"
+    expect(await buscar({ texto: 'al%amanecer' })).toEqual([]);
+  });
+
+  it('orden: próximas por fecha y cercanas por distancia; sin ubicación, cercanas queda por fecha', async () => {
+    const lejosYPronto = await actividadEn('Lejos y pronto', 'Punta del Diablo', 'Rocha', -34.04, -53.54, 24);
+    const cercaYTarde = await actividadEn('Cerca y tarde', 'Pocitos', 'Montevideo', -34.91, -56.15, 96);
+    const ubicacion = { lat: -34.9, lng: -56.16 };
+    expect(await buscar({ orden: 'proximas', ubicacion })).toEqual([lejosYPronto, cercaYTarde]);
+    expect(await buscar({ orden: 'cercanas', ubicacion })).toEqual([cercaYTarde, lejosYPronto]);
+    expect(await buscar({ orden: 'cercanas' })).toEqual([lejosYPronto, cercaYTarde]);
+  });
+
   it('expone en las tarjetas de otras actividades los dos indicadores de traslado persistidos', async () => {
     const id = await actividad('Traslado visible antes de unirse', otro);
     for (const [tieneVehiculo, requiereVehiculo] of [

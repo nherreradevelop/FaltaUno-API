@@ -574,6 +574,21 @@ export const documentoSwagger = {
             description: 'A3: cupo máximo igual o menor.',
           },
           {
+            name: 'texto',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', minLength: 2, maxLength: 100 },
+            description: 'Búsqueda por nombre de la actividad, dirección del destino o departamento (sin tildes ni mayúsculas).',
+          },
+          {
+            name: 'orden',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', enum: ['recomendadas', 'proximas', 'cercanas'], default: 'recomendadas' },
+            description:
+              'recomendadas: por día y cercanía (RN1). proximas: por fecha. cercanas: por distancia (sin ubicación, por fecha).',
+          },
+          {
             name: 'lat',
             in: 'query',
             required: false,
