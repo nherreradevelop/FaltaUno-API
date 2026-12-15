@@ -11,6 +11,11 @@ import { leerConfig } from '../src/config/env';
 import { logger } from '../src/infra/logger';
 import { crearRutasActividades } from '../src/modulos/actividades/actividades.rutas';
 import { ActividadesRepositorio } from '../src/modulos/actividades/actividades.repositorio';
+import type {
+  ResultadoDeBusquedaDto,
+  ResultadoDeIniciadasDto,
+  ResultadoDeMisActividadesDto,
+} from '../src/modulos/actividades/actividades.dto';
 
 const destino = process.env.POSTGRES_URL_TEST;
 const integracion = destino ? describe : describe.skip;
@@ -53,10 +58,11 @@ integracion('CU42 – HTTP y PostgreSQL', () => {
     await admin.query(`CREATE SCHEMA ${esquema}`);
     db = new Pool({ connectionString: destino, options: `-c search_path=${esquema},public` });
     await db.query(readFileSync(path.resolve(__dirname, '../../db/migrations/001_esquema_inicial.sql'), 'utf8'));
+    await db.query('ALTER TABLE deporte ADD COLUMN icono TEXT');
     for (const id of [yo, otro, vacio]) {
       await db.query('INSERT INTO usuario (id,nombre,email,verificado) VALUES ($1,$2,$3,TRUE)', [id, id, `${id}@test.invalid`]);
     }
-    deporte = (await db.query("INSERT INTO deporte (nombre) VALUES ('Surf') RETURNING id")).rows[0].id;
+    deporte = (await db.query("INSERT INTO deporte (nombre, icono) VALUES ('Surf', 'surf') RETURNING id")).rows[0].id;
     const sesiones = { buscarUsuarioId: async (token: string) => (token === 'yo' ? yo : token === 'vacio' ? vacio : null) };
     const app = express();
     app.use('/api/actividades', crearRutasActividades({ config, db, sesiones, logger } as unknown as Contexto));
@@ -100,6 +106,73 @@ integracion('CU42 – HTTP y PostgreSQL', () => {
   }
   const pedir = (query = '', token = 'yo') => fetch(url + query, { headers: { Authorization: `Bearer ${token}` } });
 
+  it('CU08: la búsqueda devuelve el ícono y cupos reales, incluidos los invitados, para dibujar la card', async () => {
+    const id = await crear('programada', otro, false, 24);
+    await db.query('UPDATE actividad SET cupo_maximo=3 WHERE id=$1', [id]);
+    await db.query(
+      "INSERT INTO invitado_externo (participacion_id,nombre) SELECT id,'Invitado' FROM participacion WHERE actividad_id=$1",
+      [id],
+    );
+    const r = await fetch(url.replace('/iniciadas', '') + '?grupo=otras', { headers: { Authorization: 'Bearer yo' } });
+    expect(r.status).toBe(200);
+    expect(((await r.json()) as ResultadoDeBusquedaDto).actividades).toEqual([
+      expect.objectContaining({
+        id,
+        deporte: { id: deporte, nombre: 'Surf', icono: 'surf' },
+        cupoMaximo: 3,
+        cuposOcupados: 2,
+        cuposLibres: 1,
+      }),
+    ]);
+  });
+
+  it('CU14 FP/RN1–RN3: solo programadas e iniciadas propias, ambos roles y fecha más próxima, sin aceptar otra identidad', async () => {
+    const iniciada = await crear('iniciada', yo, false, -24);
+    const programada = await crear('programada', yo, true, 24);
+    await crear('programada', otro, false, 12);
+    for (const estado of ['archivada', 'cancelada']) await crear(estado, yo);
+    consulta.mockClear();
+    const r = await fetch(url.replace('/iniciadas', '/mias') + `?usuarioId=${otro}`, { headers: { Authorization: 'Bearer yo' } });
+    expect(r.status).toBe(200);
+    const cuerpo = (await r.json()) as ResultadoDeMisActividadesDto;
+    expect(cuerpo.actividades.map((a: { id: string }) => a.id)).toEqual([iniciada, programada]);
+    expect(cuerpo.actividades.map((a: { estado: string }) => a.estado)).toEqual(['iniciada', 'programada']);
+    expect(cuerpo.actividades.map((a: { esOrganizador: boolean }) => a.esOrganizador)).toEqual([false, true]);
+    expect(cuerpo.actividades[0].fechaLimiteGastos).toEqual(expect.any(String));
+    expect(cuerpo.actividades[1].fechaLimiteGastos).toBeNull();
+    expect(consulta).toHaveBeenCalledTimes(1);
+  });
+
+  it('CU14: pagina ambos estados sin repeticiones y excluye una actividad al archivarse', async () => {
+    const ids = [];
+    for (let i = 0; i < 12; i++) ids.push(await crear(i % 2 === 0 ? 'programada' : 'iniciada', yo, true, i + 1));
+    const pedirMias = (pagina: number) =>
+      fetch(url.replace('/iniciadas', '/mias') + `?pagina=${pagina}`, { headers: { Authorization: 'Bearer yo' } });
+    const primera = (await (await pedirMias(1)).json()) as ResultadoDeMisActividadesDto;
+    const segunda = (await (await pedirMias(2)).json()) as ResultadoDeMisActividadesDto;
+    expect(primera.actividades).toHaveLength(10);
+    expect(primera.hayMas).toBe(true);
+    expect(segunda.hayMas).toBe(false);
+    expect([...primera.actividades, ...segunda.actividades].map((a: { id: string }) => a.id)).toEqual(ids);
+    await db.query("UPDATE actividad SET estado='archivada' WHERE id=$1", [ids[0]]);
+    expect(((await (await pedirMias(1)).json()) as ResultadoDeMisActividadesDto).actividades.map((a) => a.id)).not.toContain(
+      ids[0],
+    );
+  });
+
+  it('CU14 E1/ER2: vacío válido, sesión obligatoria y página validada antes de consultar', async () => {
+    const ruta = url.replace('/iniciadas', '/mias');
+    expect(await (await fetch(ruta, { headers: { Authorization: 'Bearer vacio' } })).json()).toEqual({
+      actividades: [],
+      pagina: 1,
+      hayMas: false,
+    });
+    consulta.mockClear();
+    expect((await fetch(ruta)).status).toBe(401);
+    expect((await fetch(ruta + '?pagina=0', { headers: { Authorization: 'Bearer yo' } })).status).toBe(400);
+    expect(consulta).not.toHaveBeenCalled();
+  });
+
   it.each([false, true])(
     'A4: detecta en la base una iniciada de hoy como organizador=%s, con búsqueda y página vacías',
     async (organizo) => {
@@ -112,7 +185,7 @@ integracion('CU42 – HTTP y PostgreSQL', () => {
       const ajeno = await fetch(`${url.replace('/iniciadas', '')}?grupo=otras&usuarioId=${yo}`, {
         headers: { Authorization: 'Bearer vacio' },
       });
-      expect((await ajeno.json()).hayIniciadasHoy).toBe(false);
+      expect(((await ajeno.json()) as ResultadoDeBusquedaDto).hayIniciadasHoy).toBe(false);
     },
   );
 
@@ -143,7 +216,7 @@ integracion('CU42 – HTTP y PostgreSQL', () => {
     consulta.mockClear();
     const r = await pedir(`?usuarioId=${otro}&estado=archivada`);
     expect(r.status).toBe(200);
-    const cuerpo = await r.json();
+    const cuerpo = (await r.json()) as ResultadoDeIniciadasDto;
     expect(cuerpo.actividades.map((a: { id: string }) => a.id)).toEqual([unida, propia]);
     expect(cuerpo.actividades.map((a: { esOrganizador: boolean }) => a.esOrganizador)).toEqual([false, true]);
     expect(cuerpo.actividades.every((a: { estado: string }) => a.estado === 'iniciada')).toBe(true);
@@ -158,8 +231,8 @@ integracion('CU42 – HTTP y PostgreSQL', () => {
       "INSERT INTO invitado_externo (participacion_id,nombre) SELECT id,'Invitado' FROM participacion WHERE usuario_id=$1",
       [yo],
     );
-    const primera = await (await pedir()).json();
-    const segunda = await (await pedir('?pagina=2')).json();
+    const primera = (await (await pedir()).json()) as ResultadoDeIniciadasDto;
+    const segunda = (await (await pedir('?pagina=2')).json()) as ResultadoDeIniciadasDto;
     expect(primera.actividades).toHaveLength(10);
     expect(primera.hayMas).toBe(true);
     expect(segunda.actividades).toHaveLength(2);
@@ -169,9 +242,9 @@ integracion('CU42 – HTTP y PostgreSQL', () => {
 
   it('A2/E2: deja de incluir una actividad archivada tras la consulta anterior', async () => {
     const id = await crear('iniciada', yo);
-    expect((await (await pedir()).json()).actividades).toHaveLength(1);
+    expect(((await (await pedir()).json()) as ResultadoDeIniciadasDto).actividades).toHaveLength(1);
     await db.query("UPDATE actividad SET estado='archivada' WHERE id=$1", [id]);
-    expect((await (await pedir()).json()).actividades).toEqual([]);
+    expect(((await (await pedir()).json()) as ResultadoDeIniciadasDto).actividades).toEqual([]);
   });
 
   it('E1: una cuenta sin participaciones recibe una lista vacía', async () => {

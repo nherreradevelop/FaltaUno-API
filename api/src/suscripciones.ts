@@ -10,6 +10,13 @@ import type { GastosNotificacionesObservador } from './modulos/gastos/gastos-not
 import type { EventoPago } from './modulos/pagos/pagos.eventos';
 import type { FinanzasTiempoRealObservador } from './modulos/gastos/finanzas-tiempo-real.observador';
 import { crearAvisoDeArchivado, type NotificadorDeArchivado } from './modulos/estados-actividades/aviso-de-archivado';
+import type { NotificacionCreada } from './modulos/notificaciones/notificaciones.eventos';
+import type { PushServicio } from './modulos/notificaciones/push.servicio';
+
+/** CU40 Android: los envíos se encolan después de guardar el aviso, fuera de las operaciones de dominio. */
+export function conectarPushAndroid(eventos: Observable<NotificacionCreada>, push: Pick<PushServicio, 'encolar'>): () => void {
+  return eventos.suscribir((evento) => push.encolar(evento));
+}
 
 /** Lo que necesitan los observadores. index.ts le pasa el contexto completo. */
 interface DependenciasSuscripciones {

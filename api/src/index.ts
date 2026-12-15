@@ -15,6 +15,10 @@ import { SesionesRepositorio } from './modulos/auth/sesiones.repositorio';
 import { NotificacionesRepositorio } from './modulos/notificaciones/notificaciones.repositorio';
 import { DIAS_DE_RETENCION, NotificacionesServicio } from './modulos/notificaciones/notificaciones.servicio';
 import { Observable } from './comun/observable';
+import { Fcm } from './infra/fcm';
+import { PushRepositorio } from './modulos/notificaciones/push.repositorio';
+import { PushServicio } from './modulos/notificaciones/push.servicio';
+import type { NotificacionCreada } from './modulos/notificaciones/notificaciones.eventos';
 import type { EventoGasto } from './modulos/gastos/gastos.eventos';
 import { AuditoriaObservador } from './modulos/auditoria/auditoria.observador';
 import {
@@ -22,6 +26,7 @@ import {
   conectarSuscripcionesDeGastos,
   conectarActualizacionesFinancieras,
   conectarActualizacionesDeActividades,
+  conectarPushAndroid,
 } from './suscripciones';
 import { GastosNotificacionesObservador } from './modulos/gastos/gastos-notificaciones.observador';
 import type { EventoPago } from './modulos/pagos/pagos.eventos';
@@ -63,7 +68,30 @@ function iniciar(): void {
       logger.error({ evento: 'mongo_indices', err: error }, 'No se pudieron crear los índices de notificaciones'),
     );
 
-  const notificaciones = new NotificacionesServicio(repositorioNotificaciones, tiempoReal);
+  const notificacionesCreadas = new Observable<NotificacionCreada>(() =>
+    logger.error({ evento: 'push_encolado_error' }, 'No se pudo encolar una notificación Android.'),
+  );
+  const notificaciones = new NotificacionesServicio(repositorioNotificaciones, tiempoReal, undefined, notificacionesCreadas);
+  let pushAndroid: PushServicio | undefined;
+  if (config.FCM_PROYECTO_ID && config.FCM_CREDENCIALES_ARCHIVO) {
+    const dispositivos = new PushRepositorio(mongo.db);
+    pushAndroid = new PushServicio(
+      dispositivos,
+      sesiones,
+      new Fcm(config.FCM_PROYECTO_ID, config.FCM_CREDENCIALES_ARCHIVO),
+      logger,
+    );
+    const desconectarPush = conectarPushAndroid(notificacionesCreadas, pushAndroid);
+    const detenerPush = pushAndroid.iniciar();
+    dispositivos.crearIndices().catch(() => logger.error({ evento: 'push_indices_error' }, 'No se pudieron crear índices push.'));
+    const detener = () => {
+      desconectarPush();
+      detenerPush();
+    };
+    servidor.once('close', detener);
+    process.once('SIGTERM', detener);
+    process.once('SIGINT', detener);
+  }
   const desconectarFinanzas = conectarActualizacionesFinancieras(
     eventosGastos,
     eventosPagos,
@@ -89,6 +117,7 @@ function iniciar(): void {
     eventosPagos,
     verificadorGoogle: new VerificadorGoogle(config.GOOGLE_CLIENT_IDS, logger),
     notificaciones,
+    pushAndroid,
     eventosActividades: crearEventosDeActividades(logger),
   };
   const desconectarActividades = conectarActualizacionesDeActividades(contexto.eventosActividades, tiempoReal);

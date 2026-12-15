@@ -45,6 +45,18 @@ export interface ResultadoDeIniciadasDto {
   hayMas: boolean;
 }
 
+/** CU14 FP: actividades vigentes propias; el plazo se muestra solo cuando ya comenzaron. */
+export interface ActividadPropiaDto extends Omit<ActividadIniciadaDto, 'estado' | 'fechaLimiteGastos'> {
+  estado: 'programada' | 'iniciada';
+  fechaLimiteGastos: string | null;
+}
+
+export interface ResultadoDeMisActividadesDto {
+  actividades: ActividadPropiaDto[];
+  pagina: number;
+  hayMas: boolean;
+}
+
 /** CU08 A5: opciones del filtro de ubicación. El departamento de cada actividad se calcula a partir del mapa (CU10). */
 export const DEPARTAMENTOS = [
   'Artigas',
@@ -184,10 +196,12 @@ export function aFiltrosDeBusqueda(datos: DatosBusqueda): FiltrosDeBusqueda {
 export interface ActividadEncontradaDto {
   id: string;
   nombre: string;
-  deporte: { id: number; nombre: string };
+  deporte: { id: number; nombre: string; icono: string | null };
   fechaHoraInicio: string;
   departamento: string;
   nivel: NivelActividad;
+  cupoMaximo: number;
+  cuposOcupados: number;
   cuposLibres: number;
   /** El organizador declaró que tiene vehículo; no garantiza asientos disponibles. */
   tieneVehiculo: boolean;
@@ -212,10 +226,12 @@ export function aActividadEncontradaDto(encontrada: ActividadEncontrada, usuario
   return {
     id: actividad.id,
     nombre: actividad.nombre,
-    deporte: { id: actividad.deporte.id, nombre: actividad.deporte.nombre },
+    deporte: { id: actividad.deporte.id, nombre: actividad.deporte.nombre, icono: actividad.deporte.icono },
     fechaHoraInicio: actividad.fechaHoraInicio.toISOString(),
     departamento: actividad.departamento,
     nivel: actividad.nivel,
+    cupoMaximo: actividad.cupoMaximo,
+    cuposOcupados: actividad.cuposOcupados,
     cuposLibres: actividad.cuposLibres(),
     tieneVehiculo: encontrada.tieneVehiculo,
     requiereVehiculo: encontrada.requiereVehiculo,

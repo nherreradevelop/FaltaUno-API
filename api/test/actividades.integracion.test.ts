@@ -51,6 +51,7 @@ integracion('CU10 HTTP + PostgreSQL + Redis reales', () => {
     await administrador.query(`CREATE SCHEMA ${esquema}`);
     db = new Pool({ connectionString: postgresUrl, options: `-c search_path=${esquema},public`, max: 6 });
     await db.query(readFileSync(path.resolve(__dirname, '../../db/migrations/001_esquema_inicial.sql'), 'utf8'));
+    await db.query('ALTER TABLE deporte ADD COLUMN icono TEXT');
     await db.query(
       readFileSync(path.resolve(__dirname, '../../db/migrations/004_cu10_origen_opcional_destino_provisional.sql'), 'utf8'),
     );

@@ -48,6 +48,11 @@ export class SesionesRepositorio {
     return this.redis.get(claveSesion(hashDeToken(token)));
   }
 
+  /** CU40 push: verifica la vigencia sin guardar ni recuperar el token de acceso original del cliente. */
+  async buscarUsuarioIdPorHash(tokenHash: string): Promise<string | null> {
+    return this.redis.get(claveSesion(tokenHash));
+  }
+
   /**
    * CU37: cierra solo la sesión de este token; las demás sesiones del usuario siguen vigentes (RN1).
    * Devuelve el id del usuario dueño, o null si la sesión ya no estaba activa (E1, RN6).

@@ -12,6 +12,7 @@ import {
   type ParticipantesDto,
   type ResultadoDeBusquedaDto,
   type ResultadoDeIniciadasDto,
+  type ResultadoDeMisActividadesDto,
 } from './actividades.dto';
 import type { ActividadesRepositorio } from './actividades.repositorio';
 import type { EstadosActividadesServicio } from '../estados-actividades/estados-actividades.servicio';
@@ -26,6 +27,7 @@ export interface DependenciasActividades {
     | 'buscarRelacion'
     | 'buscarParticipantes'
     | 'buscarIniciadasDeParticipante'
+    | 'buscarPropiasDeParticipante'
     | 'tieneIniciadasHoy'
   >;
   /** CU41 a demanda: el detalle pasa a Iniciada una actividad que ya empezó, sin esperar a la tarea programada. */
@@ -64,6 +66,21 @@ function datosParaPronostico(actividad: Actividad): ActividadParaPronostico {
 
 export class ActividadesServicio {
   constructor(private readonly dependencias: DependenciasActividades) {}
+
+  /** CU14 FP y E1: identidad de sesión, programadas e iniciadas; el plazo de gastos conserva el cálculo de dominio. */
+  async obtenerMisActividades(usuarioId: string, pagina: number): Promise<ResultadoDeMisActividadesDto> {
+    const resultado = await this.dependencias.actividades.buscarPropiasDeParticipante(usuarioId, pagina, TAMANO_PAGINA_BUSQUEDA);
+    return {
+      actividades: resultado.actividades.map((actividad) => ({
+        ...actividad,
+        fechaHoraInicio: actividad.fechaHoraInicio.toISOString(),
+        fechaLimiteGastos:
+          actividad.estado === 'iniciada' ? Actividad.calcularFechaLimiteGastos(actividad.fechaHoraInicio).toISOString() : null,
+      })),
+      pagina,
+      hayMas: resultado.hayMas,
+    };
+  }
 
   /** CU42 FP y E1: solo actividades iniciadas propias; una lista vacía es un resultado válido. */
   async obtenerIniciadas(usuarioId: string, pagina: number): Promise<ResultadoDeIniciadasDto> {

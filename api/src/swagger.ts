@@ -58,7 +58,11 @@ export const documentoSwagger = {
       },
       Deporte: {
         type: 'object',
-        properties: { id: { type: 'integer' }, nombre: { type: 'string' } },
+        properties: {
+          id: { type: 'integer' },
+          nombre: { type: 'string' },
+          icono: { type: 'string', nullable: true, description: 'Clave del ícono del deporte; null utiliza el genérico.' },
+        },
       },
       Perfil: {
         type: 'object',
@@ -285,6 +289,8 @@ export const documentoSwagger = {
           fechaHoraInicio: { type: 'string', format: 'date-time' },
           departamento: { type: 'string', example: 'Rocha' },
           nivel: { type: 'string', enum: ['principiante', 'intermedio', 'avanzado'] },
+          cupoMaximo: { type: 'integer', description: 'Cantidad total de lugares de la actividad.' },
+          cuposOcupados: { type: 'integer', description: 'Participantes, incluido el organizador, e invitados externos.' },
           cuposLibres: {
             type: 'integer',
             description: 'Cupo máximo menos participantes (organizador incluido) e invitados externos.',

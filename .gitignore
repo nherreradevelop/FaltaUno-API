@@ -29,3 +29,8 @@ n8n/**/*credentials*.json
 
 # Parámetros reales del despliegue en AWS (tienen secretos)
 infra/parametros.json
+
+# Credenciales de Firebase y otras identidades privadas del servidor
+.secrets/
+**/*firebase-admin*.json
+**/*service-account*.json

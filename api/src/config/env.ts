@@ -18,6 +18,13 @@ const esquemaEnv = z.object({
   // RNF-26 / CU40 RN8: notificaciones (y más adelante chats y auditoría)
   MONGO_URL: z.string().min(1),
   MONGO_DB: z.string().min(1).default('faltauno'),
+  // CU40 Android: opcional hasta configurar Firebase. El archivo privado solo existe en el servidor.
+  FCM_PROYECTO_ID: z
+    .string()
+    .regex(/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/)
+    .or(z.literal(''))
+    .default(''),
+  FCM_CREDENCIALES_ARCHIVO: z.string().default(''),
 
   // CU01 RN4: vencimiento de la sesión
   SESION_DIAS: z.coerce.number().int().positive(),
