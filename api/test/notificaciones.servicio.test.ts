@@ -87,6 +87,27 @@ function armar() {
 }
 
 describe('CU40 – Notificaciones', () => {
+  it('Android: emite el evento push después de persistir, incluso si después falla el contador', async () => {
+    const repositorio = new RepositorioEnMemoria();
+    const eventos = { notificar: jest.fn() };
+    const servicio = new NotificacionesServicio(repositorio, new AvisadorDePrueba(), () => AHORA, eventos);
+    const datos = { tipo: 'gastoRegistrado' as const, texto: 'Gasto', destino: null };
+    repositorio.contarNoLeidas = async () => {
+      throw new Error('contador');
+    };
+    await expect(servicio.notificar(YO, datos)).rejects.toThrow('contador');
+    expect(eventos.notificar).toHaveBeenCalledWith({
+      usuarioId: YO,
+      notificacion: expect.objectContaining({ id: repositorio.guardadas[0].id }),
+    });
+    eventos.notificar.mockClear();
+    repositorio.crear = async () => {
+      throw new Error('persistencia');
+    };
+    await expect(servicio.notificar(YO, datos)).rejects.toThrow('persistencia');
+    expect(eventos.notificar).not.toHaveBeenCalled();
+  });
+
   it('FP: lista las notificaciones propias de la más reciente a la más antigua, sin las de otros usuarios (RN6)', async () => {
     const { repositorio, servicio } = armar();
     const vieja = repositorio.agregar(YO);

@@ -299,3 +299,7 @@ El [inventario de integración con Google Maps](docs/google-maps-integracion.md)
 ## CU26 Pagos entre participantes
 
 Registro total o parcial desde balances, historial privado de las dos partes y edición/eliminación por el autor. Retención: seis meses desde el archivo. Requiere la migración `007_cu26_pagos.sql` después de 005 y 006, aplicadas a Supabase el 22/11/2026. Ver [implementación y depuración](docs/cu26-implementacion.md) y [evidencia de ejecución](docs/testing/cu26-ejecucion.md).
+
+## CU40: notificaciones del sistema Android
+
+Firebase Cloud Messaging HTTP v1 envía los avisos existentes de CU40 a Android. Registro autenticado por instalación/cuenta/sesión, cola MongoDB, reintentos y apertura de la actividad o perfil al tocar el aviso. Ver [configuración local, depuración y pruebas reales](docs/push-android.md). La clave privada del servidor queda en `.secrets/`, fuera de Git y de la imagen Docker; Mobile solo contiene la configuración pública de Firebase. No requiere credenciales de Apple.

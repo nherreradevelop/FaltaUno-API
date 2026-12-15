@@ -85,6 +85,63 @@ const propiedades = {
 
 /** Contrato de CU10; no expone la clave privada de Google ni implementa CU15/CU22. */
 export const rutasSwaggerActividades = {
+  '/actividades/mias': {
+    get: {
+      tags: ['Actividades'],
+      summary: 'CU14 – Mis actividades programadas e iniciadas',
+      description:
+        'Incluye las participaciones del usuario autenticado, como organizador o participante. Orden por inicio e ID ascendentes; páginas de 10. No cambia estados ni depende de cupos o filtros de Explorar.',
+      security: seguridad,
+      parameters: [{ in: 'query', name: 'pagina', schema: { type: 'integer', minimum: 1, default: 1 } }],
+      responses: {
+        200: {
+          description: 'Actividades vigentes propias; fechaLimiteGastos es null para programadas.',
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['actividades', 'pagina', 'hayMas'],
+                properties: {
+                  pagina: { type: 'integer' },
+                  hayMas: { type: 'boolean' },
+                  actividades: {
+                    type: 'array',
+                    maxItems: 10,
+                    items: {
+                      type: 'object',
+                      required: [
+                        'id',
+                        'nombre',
+                        'deporte',
+                        'estado',
+                        'fechaHoraInicio',
+                        'fechaLimiteGastos',
+                        'departamento',
+                        'esOrganizador',
+                      ],
+                      properties: {
+                        id: { type: 'string', format: 'uuid' },
+                        nombre: { type: 'string' },
+                        deporte: { $ref: '#/components/schemas/Deporte' },
+                        estado: { type: 'string', enum: ['programada', 'iniciada'] },
+                        fechaHoraInicio: { type: 'string', format: 'date-time' },
+                        fechaLimiteGastos: { type: 'string', format: 'date-time', nullable: true },
+                        departamento: { type: 'string' },
+                        esOrganizador: { type: 'boolean' },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        400: error,
+        401: error,
+        500: error,
+      },
+    },
+  },
   '/actividades/iniciadas': {
     get: {
       tags: ['Actividades'],

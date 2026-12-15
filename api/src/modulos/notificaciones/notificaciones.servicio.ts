@@ -2,6 +2,8 @@ import { errores } from '../../comun/errores';
 import type { AvisadorEnVivo } from '../../infra/tiempo-real';
 import { aNotificacionDto, type CantidadNoLeidas, type NotificacionDto, type PaginaNotificaciones } from './notificaciones.dto';
 import type { DatosNotificacionNueva, NotificacionesRepositorio } from './notificaciones.repositorio';
+import type { Observable } from '../../comun/observable';
+import type { NotificacionCreada } from './notificaciones.eventos';
 
 /** CU40 FP paso 3 y A2: las notificaciones se muestran de a 20. */
 export const NOTIFICACIONES_POR_PAGINA = 20;
@@ -25,6 +27,7 @@ export class NotificacionesServicio {
     private readonly repositorio: Repositorio,
     private readonly enVivo: AvisadorEnVivo,
     private readonly reloj: () => Date = () => new Date(),
+    private readonly creadas?: Pick<Observable<NotificacionCreada>, 'notificar'>,
   ) {}
 
   /** FP paso 3 y A2: una página de notificaciones del usuario, de la más reciente a la más antigua. */
@@ -67,6 +70,7 @@ export class NotificacionesServicio {
     // reenviar el evento permite recuperar el contador si se perdió el aviso en vivo anterior.
     const creada = await this.repositorio.crear(usuarioId, datos, this.reloj());
     const notificacion = aNotificacionDto(creada);
+    this.creadas?.notificar({ usuarioId, notificacion });
     const noLeidas = await this.repositorio.contarNoLeidas(usuarioId);
     this.enVivo.emitirAUsuario(usuarioId, EVENTOS_EN_VIVO.nueva, { notificacion, noLeidas });
     return notificacion;

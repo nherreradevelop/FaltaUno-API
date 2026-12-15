@@ -394,10 +394,12 @@ describe('CU08 – Buscar actividades', () => {
         {
           id: 'actividad-1',
           nombre: 'Surf en La Paloma',
-          deporte: { id: 1, nombre: 'Surf' },
+          deporte: { id: 1, nombre: 'Surf', icono: null },
           fechaHoraInicio: '2026-11-07T10:30:00.000Z',
           departamento: 'Rocha',
           nivel: 'intermedio',
+          cupoMaximo: 6,
+          cuposOcupados: 3,
           cuposLibres: 3,
           tieneVehiculo: false,
           requiereVehiculo: false,

@@ -30,7 +30,15 @@ const COLUMNAS_GASTO = `g.id, g.actividad_id, g.registrado_por_id, g.pagado_por_
 export class GastosRepositorio {
   constructor(private readonly db: Ejecutor) {}
 
-  async actividad(actividadId: string, usuarioId: string, bloquear: boolean) {
+  async actividad(
+    actividadId: string,
+    usuarioId: string,
+    bloquear: boolean,
+  ): Promise<{
+    estado: string;
+    inicio: Date;
+    participacion_id: string | null;
+  } | null> {
     const r = await this.db.query<{ estado: string; inicio: Date; participacion_id: string | null }>(
       `SELECT a.estado, a.fecha_hora_inicio AS inicio,
         (SELECT p.id FROM participacion p JOIN usuario u ON u.id=p.usuario_id AND u.estado='activo'
@@ -141,7 +149,11 @@ export class GastosRepositorio {
     await this.db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [`gastos:${actividadId}:${usuarioId}:${clave}`]);
   }
 
-  async operacion(actividadId: string, usuarioId: string, clave: string) {
+  async operacion(
+    actividadId: string,
+    usuarioId: string,
+    clave: string,
+  ): Promise<{ huella: string; respuesta: ResultadoGasto } | null> {
     const r = await this.db.query<{ huella: string; respuesta: ResultadoGasto }>(
       'SELECT huella,respuesta FROM operacion_gasto WHERE actividad_id=$1 AND usuario_id=$2 AND clave=$3',
       [actividadId, usuarioId, clave],

@@ -47,6 +47,15 @@ export interface PaginaDeActividadesIniciadas {
   hayMas: boolean;
 }
 
+export interface ActividadPropiaDelUsuario extends ActividadIniciadaDelUsuario {
+  estado: 'programada' | 'iniciada';
+}
+
+export interface PaginaDeMisActividades {
+  actividades: ActividadPropiaDelUsuario[];
+  hayMas: boolean;
+}
+
 interface FilaHistorial {
   id: string;
   nombre: string;
@@ -88,6 +97,7 @@ interface FilaActividadEncontrada {
   nombre: string;
   deporte_id: number;
   deporte_nombre: string;
+  deporte_icono: string | null;
   estado: EstadoActividad;
   fecha_hora_inicio: Date;
   nivel: NivelActividad;
@@ -220,6 +230,42 @@ interface FilaInvitado {
 /** Acceso a las tablas actividad y participacion. */
 export class ActividadesRepositorio {
   constructor(private readonly db: Ejecutor) {}
+
+  /** CU14 FP / RN1–RN3: ambos roles y estados vigentes, por fecha más próxima, en una sola consulta paginada. */
+  async buscarPropiasDeParticipante(usuarioId: string, pagina: number, tamanoPagina: number): Promise<PaginaDeMisActividades> {
+    const resultado = await this.db.query<{
+      id: string;
+      nombre: string;
+      deporte_id: number;
+      deporte_nombre: string;
+      estado: 'programada' | 'iniciada';
+      fecha_hora_inicio: Date;
+      departamento: string;
+      es_organizador: boolean;
+    }>(
+      `SELECT a.id, a.nombre, a.deporte_id, d.nombre AS deporte_nombre, a.estado, a.fecha_hora_inicio,
+              a.departamento, p.es_organizador
+       FROM participacion p
+       JOIN actividad a ON a.id = p.actividad_id
+       JOIN deporte d ON d.id = a.deporte_id
+       WHERE p.usuario_id = $1 AND a.estado = ANY($2)
+       ORDER BY a.fecha_hora_inicio ASC, a.id ASC
+       LIMIT $3 OFFSET $4`,
+      [usuarioId, ['programada', 'iniciada'], tamanoPagina + 1, (pagina - 1) * tamanoPagina],
+    );
+    return {
+      actividades: resultado.rows.slice(0, tamanoPagina).map((fila) => ({
+        id: fila.id,
+        nombre: fila.nombre,
+        deporte: { id: fila.deporte_id, nombre: fila.deporte_nombre },
+        estado: fila.estado,
+        fechaHoraInicio: fila.fecha_hora_inicio,
+        departamento: fila.departamento,
+        esOrganizador: fila.es_organizador,
+      })),
+      hayMas: resultado.rows.length > tamanoPagina,
+    };
+  }
 
   /** CU42 A4: basta una actividad propia iniciada hoy en Uruguay, independientemente de la página o los cupos. */
   async tieneIniciadasHoy(usuarioId: string, ahora: Date): Promise<boolean> {
@@ -413,7 +459,7 @@ export class ActividadesRepositorio {
     const desplazamiento = consulta.parametro((pagina - 1) * tamanoPagina);
 
     const resultado = await this.db.query<FilaActividadEncontrada>(
-      `SELECT a.id, a.nombre, a.deporte_id, d.nombre AS deporte_nombre, a.estado, a.fecha_hora_inicio, a.nivel,
+      `SELECT a.id, a.nombre, a.deporte_id, d.nombre AS deporte_nombre, d.icono AS deporte_icono, a.estado, a.fecha_hora_inicio, a.nivel,
               a.descripcion, a.origen_direccion, a.origen_lat, a.origen_lng, a.destino_direccion, a.destino_lat,
               a.destino_lng, a.departamento, a.cupo_maximo, a.costo_estimado, a.organizador_id,
               a.organizador_tiene_vehiculo, a.requiere_vehiculo,
@@ -886,7 +932,7 @@ function aActividadEncontrada(fila: FilaActividadEncontrada): ActividadEncontrad
   const actividad = new Actividad(
     fila.id,
     fila.nombre,
-    new Deporte(fila.deporte_id, fila.deporte_nombre),
+    new Deporte(fila.deporte_id, fila.deporte_nombre, fila.deporte_icono),
     fila.estado,
     fila.fecha_hora_inicio,
     fila.nivel,

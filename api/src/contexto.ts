@@ -7,6 +7,7 @@ import type { VerificadorGoogle } from './infra/oauth';
 import type { EventosDeActividades } from './modulos/actividades/actividades.eventos';
 import type { SesionesRepositorio } from './modulos/auth/sesiones.repositorio';
 import type { NotificacionesServicio } from './modulos/notificaciones/notificaciones.servicio';
+import type { PushServicio } from './modulos/notificaciones/push.servicio';
 import type { Observable } from './comun/observable';
 import type { EventoGasto } from './modulos/gastos/gastos.eventos';
 import type { EventoPago } from './modulos/pagos/pagos.eventos';
@@ -22,6 +23,7 @@ export interface Contexto {
   verificadorGoogle: VerificadorGoogle;
   /** CU40: los casos de uso que notifican lo usan para crear y avisar notificaciones. */
   notificaciones: NotificacionesServicio;
+  pushAndroid?: PushServicio;
   eventosGastos?: Observable<EventoGasto>;
   eventosPagos?: Observable<EventoPago>;
   /** Eventos de dominio de actividades (CU10, CU11 y CU41). Sus observadores se conectan en suscripciones.ts. */

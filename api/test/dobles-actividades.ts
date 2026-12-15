@@ -13,6 +13,7 @@ import type {
   ParticipanteDeActividad,
   RelacionConActividad,
   PaginaDeActividadesIniciadas,
+  PaginaDeMisActividades,
 } from '../src/modulos/actividades/actividades.repositorio';
 import type { DependenciasActividades } from '../src/modulos/actividades/actividades.servicio';
 import { Deporte } from '../src/modulos/deportes/deporte.entidad';
@@ -82,6 +83,10 @@ type RepositorioActividades = DependenciasActividades['actividades'];
 
 /** Reproduce en memoria las consultas del CU09 de ActividadesRepositorio. Puede simular una falla de la base (ER1). */
 export class DetallesDeActividadEnMemoria implements RepositorioActividades {
+  async buscarPropiasDeParticipante(_usuarioId: string, _pagina: number, _tamanoPagina: number): Promise<PaginaDeMisActividades> {
+    this.fallarSiCorresponde();
+    return { actividades: [], hayMas: false };
+  }
   async tieneIniciadasHoy(_usuarioId: string, _ahora: Date): Promise<boolean> {
     this.fallarSiCorresponde();
     return false;

@@ -1,0 +1,8 @@
+# Usar solo después de guardar la credencial privada en .secrets/firebase-admin.json.
+# docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.push.yml up -d --build api
+services:
+  api:
+    environment:
+      FCM_CREDENCIALES_ARCHIVO: /run/secrets/firebase-admin.json
+    volumes:
+      - ./.secrets/firebase-admin.json:/run/secrets/firebase-admin.json:ro

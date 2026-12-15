@@ -89,7 +89,11 @@ export class PagosRepositorio {
   async bloquearOperacion(actividadId: string, usuarioId: string, clave: string) {
     await this.db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [`pagos:${actividadId}:${usuarioId}:${clave}`]);
   }
-  async operacion(actividadId: string, usuarioId: string, clave: string) {
+  async operacion(
+    actividadId: string,
+    usuarioId: string,
+    clave: string,
+  ): Promise<{ huella: string; respuesta: ResultadoPago } | null> {
     const r = await this.db.query<{ huella: string; respuesta: ResultadoPago }>(
       'SELECT huella,respuesta FROM operacion_pago WHERE actividad_id=$1 AND usuario_id=$2 AND clave=$3',
       [actividadId, usuarioId, clave],

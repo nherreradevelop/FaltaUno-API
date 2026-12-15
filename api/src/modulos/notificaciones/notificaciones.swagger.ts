@@ -35,6 +35,47 @@ export const esquemaSwaggerNotificacion = {
 };
 
 export const rutasSwaggerNotificaciones = {
+  '/notificaciones/dispositivos/{instalacionId}': {
+    put: {
+      tags: ['Notificaciones'],
+      summary: 'CU40 Android – Registrar o renovar la instalación FCM para la cuenta y sesión actuales',
+      security: seguridad,
+      parameters: [{ name: 'instalacionId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              required: ['token', 'plataforma'],
+              properties: {
+                token: { type: 'string', minLength: 1, maxLength: 4096 },
+                plataforma: { type: 'string', enum: ['android'] },
+              },
+            },
+          },
+        },
+      },
+      responses: {
+        204: { description: 'Instalación asociada. Repetir reemplaza su token y sesión.' },
+        400: error('Instalación, token o plataforma inválidos.'),
+        401: sinSesion,
+        500: errorInterno,
+      },
+    },
+    delete: {
+      tags: ['Notificaciones'],
+      summary: 'CU40 Android – Desvincular solo la instalación de la cuenta y sesión actuales',
+      security: seguridad,
+      parameters: [{ name: 'instalacionId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+      responses: {
+        204: { description: 'Desvinculada; también si ya no existía o pertenece a otra sesión.' },
+        400: error('Instalación inválida.'),
+        401: sinSesion,
+        500: errorInterno,
+      },
+    },
+  },
   '/notificaciones': {
     get: {
       tags: ['Notificaciones'],
