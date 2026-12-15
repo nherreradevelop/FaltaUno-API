@@ -45,10 +45,22 @@ export interface ResultadoDeIniciadasDto {
   hayMas: boolean;
 }
 
-/** CU14 FP: actividades vigentes propias; el plazo se muestra solo cuando ya comenzaron. */
+/** CU14: estados vigentes que muestra "Mis actividades". */
+export const ESTADOS_VIGENTES = ['programada', 'iniciada'] as const;
+export type EstadoVigente = (typeof ESTADOS_VIGENTES)[number];
+
+/** CU14: página y, opcionalmente, un solo estado ("Próximas actividades" = programada; "Iniciadas" = iniciada). */
+export const esquemaMisActividades = esquemaPaginaIniciadas.extend({
+  estado: z.enum(ESTADOS_VIGENTES).optional(),
+});
+
+/** CU14 FP: actividades vigentes propias; el plazo se muestra solo cuando ya comenzaron. Los cupos, como en Explorar (CU08). */
 export interface ActividadPropiaDto extends Omit<ActividadIniciadaDto, 'estado' | 'fechaLimiteGastos'> {
-  estado: 'programada' | 'iniciada';
+  estado: EstadoVigente;
   fechaLimiteGastos: string | null;
+  cupoMaximo: number;
+  cuposOcupados: number;
+  cuposLibres: number;
 }
 
 export interface ResultadoDeMisActividadesDto {

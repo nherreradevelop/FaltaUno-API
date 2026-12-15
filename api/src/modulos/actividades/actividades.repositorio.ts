@@ -49,6 +49,9 @@ export interface PaginaDeActividadesIniciadas {
 
 export interface ActividadPropiaDelUsuario extends ActividadIniciadaDelUsuario {
   estado: 'programada' | 'iniciada';
+  cupoMaximo: number;
+  /** Participaciones más invitados externos, igual que en Explorar y en el detalle. */
+  cuposOcupados: number;
 }
 
 export interface PaginaDeMisActividades {
@@ -231,8 +234,16 @@ interface FilaInvitado {
 export class ActividadesRepositorio {
   constructor(private readonly db: Ejecutor) {}
 
-  /** CU14 FP / RN1–RN3: ambos roles y estados vigentes, por fecha más próxima, en una sola consulta paginada. */
-  async buscarPropiasDeParticipante(usuarioId: string, pagina: number, tamanoPagina: number): Promise<PaginaDeMisActividades> {
+  /**
+   * CU14 FP / RN1–RN3: ambos roles y los estados pedidos (por defecto, los dos vigentes), por fecha más próxima, en una
+   * sola consulta paginada. Los cupos ocupados se cuentan como en Explorar (participaciones + invitados externos), sin N+1.
+   */
+  async buscarPropiasDeParticipante(
+    usuarioId: string,
+    pagina: number,
+    tamanoPagina: number,
+    estados: readonly ('programada' | 'iniciada')[] = ['programada', 'iniciada'],
+  ): Promise<PaginaDeMisActividades> {
     const resultado = await this.db.query<{
       id: string;
       nombre: string;
@@ -242,16 +253,22 @@ export class ActividadesRepositorio {
       fecha_hora_inicio: Date;
       departamento: string;
       es_organizador: boolean;
+      cupo_maximo: number;
+      cupos_ocupados: string; // count() devuelve bigint, que pg entrega como texto
     }>(
       `SELECT a.id, a.nombre, a.deporte_id, d.nombre AS deporte_nombre, a.estado, a.fecha_hora_inicio,
-              a.departamento, p.es_organizador
+              a.departamento, p.es_organizador, a.cupo_maximo,
+              (SELECT count(*) FROM participacion pa WHERE pa.actividad_id = a.id)
+                + (SELECT count(*) FROM invitado_externo ie
+                   JOIN participacion pi ON pi.id = ie.participacion_id
+                   WHERE pi.actividad_id = a.id) AS cupos_ocupados
        FROM participacion p
        JOIN actividad a ON a.id = p.actividad_id
        JOIN deporte d ON d.id = a.deporte_id
        WHERE p.usuario_id = $1 AND a.estado = ANY($2)
        ORDER BY a.fecha_hora_inicio ASC, a.id ASC
        LIMIT $3 OFFSET $4`,
-      [usuarioId, ['programada', 'iniciada'], tamanoPagina + 1, (pagina - 1) * tamanoPagina],
+      [usuarioId, [...estados], tamanoPagina + 1, (pagina - 1) * tamanoPagina],
     );
     return {
       actividades: resultado.rows.slice(0, tamanoPagina).map((fila) => ({
@@ -262,6 +279,8 @@ export class ActividadesRepositorio {
         fechaHoraInicio: fila.fecha_hora_inicio,
         departamento: fila.departamento,
         esOrganizador: fila.es_organizador,
+        cupoMaximo: fila.cupo_maximo,
+        cuposOcupados: Number(fila.cupos_ocupados),
       })),
       hayMas: resultado.rows.length > tamanoPagina,
     };

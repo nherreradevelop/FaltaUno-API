@@ -4,10 +4,12 @@ import {
   aActividadEncontradaDto,
   aDetalleActividadDto,
   aParticipantesDto,
+  ESTADOS_VIGENTES,
   TAMANO_PAGINA_BUSQUEDA,
   TAMANO_PAGINA_PARTICIPANTES,
   TAMANO_PAGINA_INICIADAS,
   type DetalleActividadDto,
+  type EstadoVigente,
   type FiltrosDeBusqueda,
   type ParticipantesDto,
   type ResultadoDeBusquedaDto,
@@ -67,15 +69,25 @@ function datosParaPronostico(actividad: Actividad): ActividadParaPronostico {
 export class ActividadesServicio {
   constructor(private readonly dependencias: DependenciasActividades) {}
 
-  /** CU14 FP y E1: identidad de sesión, programadas e iniciadas; el plazo de gastos conserva el cálculo de dominio. */
-  async obtenerMisActividades(usuarioId: string, pagina: number): Promise<ResultadoDeMisActividadesDto> {
-    const resultado = await this.dependencias.actividades.buscarPropiasDeParticipante(usuarioId, pagina, TAMANO_PAGINA_BUSQUEDA);
+  /**
+   * CU14 FP y E1: identidad de sesión, programadas e iniciadas (o solo el estado pedido); el plazo de gastos conserva el
+   * cálculo de dominio y los cupos se muestran como en Explorar.
+   */
+  async obtenerMisActividades(usuarioId: string, pagina: number, estado?: EstadoVigente): Promise<ResultadoDeMisActividadesDto> {
+    const estados = estado ? [estado] : ESTADOS_VIGENTES;
+    const resultado = await this.dependencias.actividades.buscarPropiasDeParticipante(
+      usuarioId,
+      pagina,
+      TAMANO_PAGINA_BUSQUEDA,
+      estados,
+    );
     return {
       actividades: resultado.actividades.map((actividad) => ({
         ...actividad,
         fechaHoraInicio: actividad.fechaHoraInicio.toISOString(),
         fechaLimiteGastos:
           actividad.estado === 'iniciada' ? Actividad.calcularFechaLimiteGastos(actividad.fechaHoraInicio).toISOString() : null,
+        cuposLibres: Math.max(0, actividad.cupoMaximo - actividad.cuposOcupados),
       })),
       pagina,
       hayMas: resultado.hayMas,

@@ -90,9 +90,18 @@ export const rutasSwaggerActividades = {
       tags: ['Actividades'],
       summary: 'CU14 – Mis actividades programadas e iniciadas',
       description:
-        'Incluye las participaciones del usuario autenticado, como organizador o participante. Orden por inicio e ID ascendentes; páginas de 10. No cambia estados ni depende de cupos o filtros de Explorar.',
+        'Incluye las participaciones del usuario autenticado, como organizador o participante. Orden por inicio e ID ascendentes; páginas de 10. No cambia estados ni depende de cupos o filtros de Explorar. Con estado devuelve solo ese estado (la web y la app separan "Próximas actividades" de las iniciadas). Los cupos se cuentan como en Explorar: participaciones más invitados externos.',
       security: seguridad,
-      parameters: [{ in: 'query', name: 'pagina', schema: { type: 'integer', minimum: 1, default: 1 } }],
+      parameters: [
+        { in: 'query', name: 'pagina', schema: { type: 'integer', minimum: 1, default: 1 } },
+        {
+          in: 'query',
+          name: 'estado',
+          required: false,
+          description: 'Sin estado devuelve programadas e iniciadas.',
+          schema: { type: 'string', enum: ['programada', 'iniciada'] },
+        },
+      ],
       responses: {
         200: {
           description: 'Actividades vigentes propias; fechaLimiteGastos es null para programadas.',
@@ -118,6 +127,9 @@ export const rutasSwaggerActividades = {
                         'fechaLimiteGastos',
                         'departamento',
                         'esOrganizador',
+                        'cupoMaximo',
+                        'cuposOcupados',
+                        'cuposLibres',
                       ],
                       properties: {
                         id: { type: 'string', format: 'uuid' },
@@ -128,6 +140,9 @@ export const rutasSwaggerActividades = {
                         fechaLimiteGastos: { type: 'string', format: 'date-time', nullable: true },
                         departamento: { type: 'string' },
                         esOrganizador: { type: 'boolean' },
+                        cupoMaximo: { type: 'integer' },
+                        cuposOcupados: { type: 'integer', description: 'Participaciones más invitados externos.' },
+                        cuposLibres: { type: 'integer', minimum: 0 },
                       },
                     },
                   },

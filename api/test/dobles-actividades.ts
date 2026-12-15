@@ -83,7 +83,12 @@ type RepositorioActividades = DependenciasActividades['actividades'];
 
 /** Reproduce en memoria las consultas del CU09 de ActividadesRepositorio. Puede simular una falla de la base (ER1). */
 export class DetallesDeActividadEnMemoria implements RepositorioActividades {
-  async buscarPropiasDeParticipante(_usuarioId: string, _pagina: number, _tamanoPagina: number): Promise<PaginaDeMisActividades> {
+  async buscarPropiasDeParticipante(
+    _usuarioId: string,
+    _pagina: number,
+    _tamanoPagina: number,
+    _estados?: readonly ('programada' | 'iniciada')[],
+  ): Promise<PaginaDeMisActividades> {
     this.fallarSiCorresponde();
     return { actividades: [], hayMas: false };
   }
