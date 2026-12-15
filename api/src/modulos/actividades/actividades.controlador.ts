@@ -11,6 +11,7 @@ import {
   esquemaCrearActividad,
   esquemaIdDeActividad,
   esquemaPaginaParticipantes,
+  esquemaMisActividades,
   esquemaPaginaIniciadas,
   esquemaUnirseActividad,
 } from './actividades.dto';
@@ -55,10 +56,10 @@ export class ActividadesControlador {
     res.json(await this.servicio.obtenerIniciadas(req.usuarioId!, pagina));
   };
 
-  /** GET /api/actividades/mias?pagina=1 – CU14 FP: la identidad procede exclusivamente de la sesión. */
+  /** GET /api/actividades/mias?pagina=1&estado=programada – CU14 FP: la identidad procede exclusivamente de la sesión. */
   obtenerMisActividades = async (req: Request, res: Response): Promise<void> => {
-    const { pagina } = validar(esquemaPaginaIniciadas, req.query);
-    res.json(await this.servicio.obtenerMisActividades(req.usuarioId!, pagina));
+    const { pagina, estado } = validar(esquemaMisActividades, req.query);
+    res.json(await this.servicio.obtenerMisActividades(req.usuarioId!, pagina, estado));
   };
 
   /** GET /api/actividades/departamentos – CU08 A5: opciones del filtro de ubicación. */
