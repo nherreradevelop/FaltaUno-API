@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-11T00:39:30.170Z",
+  "updatedAt": "2026-12-14T11:42:28.336Z",
   "createdAt": "2026-12-10T00:29:36.508Z",
   "id": "OxTxKEHIB1yPtXpD",
   "name": "FaltaUno - A núcleo upsert (Postgres primero, Supabase fallback)",
@@ -35,7 +35,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT * FROM informe_pronostico WHERE modelo = $1 AND zona_lat = $2 AND zona_lng = $3 AND fecha = $4 AND franja = $5 AND deporte_id = $6 LIMIT 1;",
+        "query": "-- Siempre devuelve una fila: con los datos del informe si existe, o con id vacío si no.\n-- Así, si la consulta falla, solo sale por la rama de error y el respaldo de Supabase busca de verdad.\nSELECT i.* FROM (SELECT 1) AS siempre LEFT JOIN informe_pronostico i ON i.modelo = $1 AND i.zona_lat = $2 AND i.zona_lng = $3 AND i.fecha = $4 AND i.franja = $5 AND i.deporte_id = $6 LIMIT 1;",
         "options": {
           "queryReplacement": "={{ [$('Normalizar').item.json.modelo, $('Normalizar').item.json.zona_lat, $('Normalizar').item.json.zona_lng, $('Normalizar').item.json.fecha, $('Normalizar').item.json.franja, $('Normalizar').item.json.deporte_id] }}"
         }
@@ -48,7 +48,6 @@
         16,
         112
       ],
-      "alwaysOutputData": true,
       "credentials": {
         "postgres": {
           "id": "LsU6tG5Nots7OPXW",
@@ -212,7 +211,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "UPDATE informe_pronostico SET resumen = $1, datos_ambientales = $2::jsonb, interpretacion_disponible = $3, hash_pronostico = $4 WHERE modelo = $5 AND zona_lat = $6 AND zona_lng = $7 AND fecha = $8 AND franja = $9 AND deporte_id = $10 RETURNING *;",
+        "query": "UPDATE informe_pronostico SET resumen = $1, datos_ambientales = $2::jsonb, interpretacion_disponible = $3, hash_pronostico = $4, fecha_generacion = now() WHERE modelo = $5 AND zona_lat = $6 AND zona_lng = $7 AND fecha = $8 AND franja = $9 AND deporte_id = $10 RETURNING *;",
         "options": {
           "queryReplacement": "={{ [$('Normalizar').item.json.resumen, JSON.stringify($('Normalizar').item.json.datos_ambientales), $('Normalizar').item.json.interpretacion_disponible, $('Normalizar').item.json.hash_pronostico, $('Normalizar').item.json.modelo, $('Normalizar').item.json.zona_lat, $('Normalizar').item.json.zona_lng, $('Normalizar').item.json.fecha, $('Normalizar').item.json.franja, $('Normalizar').item.json.deporte_id] }}"
         }
@@ -289,6 +288,10 @@
             {
               "fieldId": "hash_pronostico",
               "fieldValue": "={{ $('Normalizar').item.json.hash_pronostico }}"
+            },
+            {
+              "fieldId": "fecha_generacion",
+              "fieldValue": "={{ $now.toISO() }}"
             }
           ]
         }
@@ -697,9 +700,9 @@
       }
     ]
   },
-  "versionId": "1d944479-f0e9-4e81-840b-9bffc5de678f",
-  "activeVersionId": "1d944479-f0e9-4e81-840b-9bffc5de678f",
-  "versionCounter": 24,
+  "versionId": "57967f6e-9c6e-40b0-adf2-9a64e8a702bf",
+  "activeVersionId": "57967f6e-9c6e-40b0-adf2-9a64e8a702bf",
+  "versionCounter": 26,
   "triggerCount": 0,
   "sourceWorkflowId": null,
   "tags": [],
