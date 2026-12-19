@@ -53,6 +53,12 @@ integracion('CU11 HTTP + PostgreSQL + Redis reales', () => {
     await db.query(
       readFileSync(path.resolve(__dirname, '../../db/migrations/004_cu10_origen_opcional_destino_provisional.sql'), 'utf8'),
     );
+    // CU20: el detalle (buscarDetalle) usa columnas de las migraciones 008 y 010. Se agregan a mano, como en las demás
+    // pruebas de integración: la 010 escribe en public.deporte y no se puede correr dentro del esquema de prueba.
+    await db.query('ALTER TABLE deporte ADD COLUMN icono TEXT');
+    await db.query(
+      'ALTER TABLE actividad ADD COLUMN informe_pronostico_id UUID REFERENCES informe_pronostico(id) ON DELETE SET NULL',
+    );
     for (const [indice, id] of [organizador, ...usuarios].entries()) {
       await db.query('INSERT INTO usuario (id, nombre, email, verificado) VALUES ($1, $2, $3, TRUE)', [
         id,
