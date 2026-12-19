@@ -129,3 +129,32 @@ describe('CU40 Android – entregas push', () => {
     expect(repo.reclamar).toHaveBeenCalledTimes(cantidad);
   });
 });
+
+describe('CU20 RN3 – push pendientes de una actividad silenciada', () => {
+  const entregaDeActividad: EntregaPush = {
+    ...entrega,
+    notificacion: { ...entrega.notificacion, destino: { tipo: 'actividad', id: 'actividad-1' } },
+  };
+
+  function armarConSilencio(silenciada: boolean) {
+    const base = armar();
+    base.repo.reclamar = jest.fn().mockResolvedValueOnce(entregaDeActividad).mockResolvedValue(null);
+    const silencios = { estaSilenciada: jest.fn().mockResolvedValue(silenciada) };
+    const servicio = new PushServicio(base.repo, base.sesiones, base.emisor, base.logger, silencios);
+    return { ...base, silencios, servicio };
+  }
+
+  it('si se silenció después de encolar, se descarta sin enviarlo', async () => {
+    const { repo, emisor, silencios, servicio } = armarConSilencio(true);
+    await servicio.procesar();
+    expect(silencios.estaSilenciada).toHaveBeenCalledWith('yo', 'actividad-1');
+    expect(emisor.enviar).not.toHaveBeenCalled();
+    expect(repo.finalizar).toHaveBeenCalledWith(entregaDeActividad);
+  });
+
+  it('sin silencio se envía como siempre', async () => {
+    const { emisor, servicio } = armarConSilencio(false);
+    await servicio.procesar();
+    expect(emisor.enviar).toHaveBeenCalledWith(dispositivo.token, entregaDeActividad);
+  });
+});

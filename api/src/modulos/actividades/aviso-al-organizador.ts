@@ -78,7 +78,7 @@ export function crearAvisoAlOrganizador(dependencias: DependenciasAviso): Observ
   };
 }
 
-/** Un intento: busca los nombres, respeta la actividad silenciada y crea la notificación. */
+/** Un intento: busca los nombres y crea la notificación. */
 async function avisar(dependencias: DependenciasAviso, evento: ParticipanteUnido, organizadorId: string): Promise<void> {
   const datos = await dependencias.actividades.buscarDatosDelAviso(evento.actividadId, evento.usuarioId);
   if (datos === null) {
@@ -88,10 +88,7 @@ async function avisar(dependencias: DependenciasAviso, evento: ParticipanteUnido
     );
     return;
   }
-  // CU11 RN14 y CU40 RN3: si el organizador silenció la actividad, no se le avisa
-  if (datos.organizadorSilencio) {
-    return;
-  }
+  // CU11 RN14: si el organizador silenció la actividad, NotificacionesServicio no le crea el aviso (CU20 RN2)
   await dependencias.notificador.notificar(organizadorId, {
     tipo: 'participanteUnido',
     texto: textoDelAviso(datos.nombreParticipante, datos.nombreActividad, evento.cantidadInvitados),
