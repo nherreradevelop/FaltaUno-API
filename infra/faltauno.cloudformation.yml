@@ -1,0 +1,334 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  FaltaUno - despliegue completo en una instancia EC2: red (VPC, subredes, internet gateway),
+  security group, Elastic IP e instancia que instala Docker, clona la API y la web, crea los .env
+  y levanta los contenedores con HTTPS (Caddy + Let's Encrypt). Ver infra/README.md.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: Instancia }
+        Parameters: [NombreParDeClaves, TipoInstancia, ImagenAmi, IpParaAdministrar]
+      - Label: { default: Dominios y codigo }
+        Parameters: [DominioWeb, DominioApi, RamaGit]
+      - Label: { default: Secretos de la API (api/.env) }
+        Parameters: [BaseDatos, PostgresUrl, ClaveMensajes, GoogleClientIds, GoogleMapsApiKeyApi, CloudinaryUrl]
+      - Label: { default: Valores de la web (.env de FaltaUno-Web) }
+        Parameters: [GoogleClientIdWeb, GoogleMapsApiKeyWeb]
+
+Parameters:
+  NombreParDeClaves:
+    Type: AWS::EC2::KeyPair::KeyName
+    Description: Par de claves EC2 para entrar por SSH. Tiene que existir en la cuenta y la region donde se despliega.
+
+  TipoInstancia:
+    Type: String
+    Default: t3.small
+    AllowedValues: [t3.small, t3.medium]
+    Description: t3.small alcanza para la API y la web con 4 GB de swap; t3.medium compila mas rapido.
+
+  ImagenAmi:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+    Description: Ultima Amazon Linux 2023 (x86_64). No hace falta cambiarlo.
+
+  IpParaAdministrar:
+    Type: String
+    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$'
+    ConstraintDescription: Tiene que ser un rango CIDR, por ejemplo 186.49.20.229/32.
+    Description: >-
+      Tu IP publica con /32 (https://checkip.amazonaws.com). Solo desde ahi se permite SSH (22),
+      Mailpit (8025) y n8n (5678). La web y la API quedan abiertas a todos por HTTPS.
+
+  DominioWeb:
+    Type: String
+    Default: faltauno.tda.lat
+    Description: Dominio de la web. Su registro A tiene que apuntar a la Elastic IP que crea este stack.
+
+  DominioApi:
+    Type: String
+    Default: api.faltauno.tda.lat
+    Description: Dominio de la API. Su registro A tiene que apuntar a la misma Elastic IP.
+
+  RamaGit:
+    Type: String
+    Default: develop
+    Description: Rama de FaltaUno-API y FaltaUno-Web que se clona.
+
+  BaseDatos:
+    Type: String
+    Default: supabase
+    AllowedValues: [supabase, local]
+    Description: supabase usa PostgresUrl; local usa el Postgres del docker-compose (con migraciones y datos de prueba).
+
+  PostgresUrl:
+    Type: String
+    NoEcho: true
+    Default: ''
+    Description: POSTGRES_URL de Supabase (Session pooler). Obligatoria si BaseDatos es supabase.
+
+  ClaveMensajes:
+    Type: String
+    NoEcho: true
+    AllowedPattern: '^[0-9a-fA-F]{64}$'
+    ConstraintDescription: Tienen que ser 64 caracteres hexadecimales.
+    Description: CLAVE_MENSAJES (64 caracteres hexadecimales). Con Supabase, la misma que usa todo el equipo.
+
+  GoogleClientIds:
+    Type: String
+    Default: ''
+    Description: GOOGLE_CLIENT_IDS de la API (Client ID web, iOS y Android separados por coma). Vacio desactiva Google.
+
+  GoogleMapsApiKeyApi:
+    Type: String
+    NoEcho: true
+    Default: ''
+    Description: GOOGLE_MAPS_API_KEY de la API. Vacia usa el destino provisional.
+
+  CloudinaryUrl:
+    Type: String
+    NoEcho: true
+    Default: ''
+    Description: CLOUDINARY_URL (cloudinary://key:secret@nube). Vacia desactiva las fotos de perfil.
+
+  GoogleClientIdWeb:
+    Type: String
+    Default: ''
+    Description: VITE_GOOGLE_CLIENT_ID de la web (Client ID de tipo Aplicacion web).
+
+  GoogleMapsApiKeyWeb:
+    Type: String
+    NoEcho: true
+    Default: ''
+    Description: VITE_GOOGLE_MAPS_API_KEY de la web (key de navegador, restringida por dominio).
+
+Resources:
+  # --- Red ---
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags: [{ Key: Name, Value: !Sub '${AWS::StackName}-vpc' }]
+
+  SubredPublica:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.0.1.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      MapPublicIpOnLaunch: true
+      Tags: [{ Key: Name, Value: !Sub '${AWS::StackName}-publica' }]
+
+  SubredPrivada:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.0.2.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      Tags: [{ Key: Name, Value: !Sub '${AWS::StackName}-privada' }]
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags: [{ Key: Name, Value: !Sub '${AWS::StackName}-igw' }]
+
+  ConexionGateway:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref InternetGateway
+
+  TablaRutasPublica:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags: [{ Key: Name, Value: !Sub '${AWS::StackName}-rt-publica' }]
+
+  RutaAInternet:
+    Type: AWS::EC2::Route
+    DependsOn: ConexionGateway
+    Properties:
+      RouteTableId: !Ref TablaRutasPublica
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  AsociacionSubredPublica:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref SubredPublica
+      RouteTableId: !Ref TablaRutasPublica
+
+  # --- Acceso ---
+  GrupoSeguridad:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: FaltaUno - HTTPS publico y administracion solo desde una IP
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: HTTP - Lets Encrypt y redireccion }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: HTTPS - web y API }
+        - { IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: !Ref IpParaAdministrar, Description: SSH }
+        - { IpProtocol: tcp, FromPort: 8025, ToPort: 8025, CidrIp: !Ref IpParaAdministrar, Description: Mailpit }
+        - { IpProtocol: tcp, FromPort: 5678, ToPort: 5678, CidrIp: !Ref IpParaAdministrar, Description: n8n }
+      Tags: [{ Key: Name, Value: !Sub '${AWS::StackName}-sg' }]
+
+  # --- Servidor ---
+  Instancia:
+    Type: AWS::EC2::Instance
+    DependsOn: RutaAInternet
+    Properties:
+      ImageId: !Ref ImagenAmi
+      InstanceType: !Ref TipoInstancia
+      KeyName: !Ref NombreParDeClaves
+      SubnetId: !Ref SubredPublica
+      SecurityGroupIds: [!Ref GrupoSeguridad]
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: { VolumeSize: 30, VolumeType: gp3, DeleteOnTermination: true }
+      Tags: [{ Key: Name, Value: FaltaUnoAWS }]
+      # Instalacion completa al primer arranque. El progreso queda en /var/log/faltauno-inicio.log.
+      # En Fn::Sub, ${Parametro} es un valor de CloudFormation y ${!variable} una variable de bash.
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euxo pipefail
+          exec > >(tee -a /var/log/faltauno-inicio.log) 2>&1
+
+          INICIO=/home/ec2-user
+          RAMA='${RamaGit}'
+
+          # 1. Docker, Git y los plugins compose y buildx (Amazon Linux no los trae)
+          dnf install -y docker git
+          systemctl enable --now docker
+          usermod -aG docker ec2-user
+          PLUGINS=/usr/local/lib/docker/cli-plugins
+          mkdir -p "$PLUGINS"
+          curl -fsSL https://github.com/docker/compose/releases/latest/download/docker-compose-linux-x86_64 -o "$PLUGINS/docker-compose"
+          URL_BUILDX=$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/docker/buildx/releases/latest)
+          VERSION_BUILDX=${!URL_BUILDX##*/}
+          curl -fsSL "https://github.com/docker/buildx/releases/download/$VERSION_BUILDX/buildx-$VERSION_BUILDX.linux-amd64" -o "$PLUGINS/docker-buildx"
+          chmod +x "$PLUGINS"/*
+
+          # 2. Swap de 4 GB: con 2 GB de RAM, compilar las imagenes no entra en memoria
+          dd if=/dev/zero of=/swapfile bs=1M count=4096 status=none
+          chmod 600 /swapfile
+          mkswap /swapfile
+          swapon /swapfile
+          echo '/swapfile swap swap defaults 0 0' >> /etc/fstab
+
+          # 3. Codigo
+          for REPO in FaltaUno-API FaltaUno-Web; do
+            sudo -u ec2-user git clone -b "$RAMA" "https://github.com/nherreradevelop/$REPO.git" "$INICIO/$REPO"
+          done
+
+          # 4. Archivos .env a partir de los .env.example. fijar reemplaza (o agrega) una linea CLAVE=valor.
+          # Sin trazado (set +x) en este tramo, para que los secretos no queden en el log.
+          set +x
+          fijar() {
+            local ARCHIVO=$1 LINEA=$2
+            local CLAVE=${!LINEA%%=*}
+            grep -v "^$CLAVE=" "$ARCHIVO" > "$ARCHIVO.tmp" || true
+            mv "$ARCHIVO.tmp" "$ARCHIVO"
+            printf '%s\n' "$LINEA" >> "$ARCHIVO"
+          }
+
+          ENV_API="$INICIO/FaltaUno-API/api/.env"
+          cp "$INICIO/FaltaUno-API/api/.env.example" "$ENV_API"
+          while IFS= read -r LINEA; do fijar "$ENV_API" "$LINEA"; done <<'VALORES_API'
+          URL_API=https://${DominioApi}
+          URL_WEB=https://${DominioWeb}
+          CORS_ORIGENES=https://${DominioWeb}
+          POSTGRES_URL=${PostgresUrl}
+          CLAVE_MENSAJES=${ClaveMensajes}
+          GOOGLE_CLIENT_IDS=${GoogleClientIds}
+          GOOGLE_MAPS_API_KEY=${GoogleMapsApiKeyApi}
+          CLOUDINARY_URL=${CloudinaryUrl}
+          VALORES_API
+          echo 'BASE_DATOS=${BaseDatos}' > "$INICIO/FaltaUno-API/.env"
+
+          ENV_WEB="$INICIO/FaltaUno-Web/.env"
+          cp "$INICIO/FaltaUno-Web/.env.example" "$ENV_WEB"
+          while IFS= read -r LINEA; do fijar "$ENV_WEB" "$LINEA"; done <<'VALORES_WEB'
+          VITE_URL_API=https://${DominioApi}
+          VITE_GOOGLE_CLIENT_ID=${GoogleClientIdWeb}
+          VITE_GOOGLE_MAPS_API_KEY=${GoogleMapsApiKeyWeb}
+          VALORES_WEB
+          chmod 600 "$ENV_API" "$ENV_WEB"
+          echo 'FaltaUno: archivos .env creados'
+          set -x
+
+          # pgAdmin queda apagado: solo se levanta con --profile pgadmin
+          cat > "$INICIO/FaltaUno-API/docker-compose.override.yml" <<'OVERRIDE'
+          # Solo en esta instancia (no se sube al repo): pgAdmin queda desactivado.
+          # Para levantarlo puntualmente: docker compose --profile pgadmin up -d pgadmin
+          services:
+            pgadmin:
+              profiles: ['pgadmin']
+          OVERRIDE
+          echo docker-compose.override.yml >> "$INICIO/FaltaUno-API/.git/info/exclude"
+
+          # 5. Proxy HTTPS. Caddy saca el certificado cuando los dominios apuntan a esta IP (reintenta solo).
+          mkdir -p "$INICIO/caddy"
+          cat > "$INICIO/caddy/Caddyfile" <<'CADDYFILE'
+          # Web (Vite). Vite solo acepta el host localhost, por eso se reescribe.
+          ${DominioWeb} {
+          	encode gzip
+          	reverse_proxy localhost:5173 {
+          		header_up Host localhost:5173
+          	}
+          }
+
+          # API REST
+          ${DominioApi} {
+          	encode gzip
+          	reverse_proxy localhost:3000
+          }
+          CADDYFILE
+          cat > "$INICIO/caddy/docker-compose.yml" <<'COMPOSE'
+          name: faltauno-proxy
+          services:
+            caddy:
+              image: caddy:2
+              container_name: faltauno-caddy
+              restart: unless-stopped
+              network_mode: host
+              volumes:
+                - ./Caddyfile:/etc/caddy/Caddyfile:ro
+                - caddy_data:/data
+                - caddy_config:/config
+          volumes:
+            caddy_data:
+            caddy_config:
+          COMPOSE
+          chown -R ec2-user:ec2-user "$INICIO"
+
+          # 6. Contenedores (restart: unless-stopped: vuelven solos al reiniciar la instancia)
+          for PROYECTO in FaltaUno-API FaltaUno-Web caddy; do
+            (cd "$INICIO/$PROYECTO" && docker compose up -d --build)
+          done
+
+          echo 'FaltaUno: instalacion terminada'
+
+  ElasticIp:
+    Type: AWS::EC2::EIP
+    DependsOn: ConexionGateway
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref Instancia
+      Tags: [{ Key: Name, Value: !Sub '${AWS::StackName}-eip' }]
+
+Outputs:
+  IpPublica:
+    Description: Cargar esta IP en los registros A de DominioWeb y DominioApi (DNS Manager).
+    Value: !Ref ElasticIp
+  UrlWeb:
+    Value: !Sub 'https://${DominioWeb}'
+  UrlApi:
+    Value: !Sub 'https://${DominioApi}/api/docs'
+  ComandoSsh:
+    Value: !Sub 'ssh -i ${NombreParDeClaves}.pem ec2-user@${ElasticIp}'
+  VerProgreso:
+    Description: La instalacion tarda entre 10 y 20 minutos despues de que el stack termina.
+    Value: !Sub 'ssh -i ${NombreParDeClaves}.pem ec2-user@${ElasticIp} sudo tail -f /var/log/faltauno-inicio.log'

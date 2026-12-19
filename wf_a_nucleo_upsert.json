@@ -1,0 +1,240 @@
+{
+  "name": "FaltaUno - A núcleo upsert pronóstico",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "a0000001-0000-4000-8000-000000000001",
+      "name": "Entrada",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Valida y normaliza el item. action: create | update.\nconst j = $json;\nconst action = String(j.action ?? 'create').toLowerCase();\nif (!['create', 'update'].includes(action)) throw new Error('action inválida: ' + j.action);\n\nconst FRANJAS = ['manana', 'tarde', 'noche'];\nconst fecha = String(j.fecha ?? '').slice(0, 10);\nconst franja = String(j.franja ?? '').toLowerCase();\n\nconst faltan = [];\nif (!j.zona) faltan.push('zona');\nif (!/^\\d{4}-\\d{2}-\\d{2}$/.test(fecha)) faltan.push('fecha');\nif (!j.modelo) faltan.push('modelo');\nif (!FRANJAS.includes(franja)) faltan.push('franja');\nif (j.deporte_id == null) faltan.push('deporte_id');\nif (j.zona_lat == null || j.zona_lng == null) faltan.push('zona_lat/zona_lng');\nif (faltan.length) throw new Error('Item inválido: ' + faltan.join(', '));\n\nreturn {\n  json: {\n    action,\n    zona: String(j.zona),\n    fecha,\n    resumen: j.resumen ?? null,\n    datos_ambientales: j.datos_ambientales ?? {},\n    interpretacion_disponible: j.interpretacion_disponible ?? true,\n    deporte_id: Number(j.deporte_id),\n    modelo: String(j.modelo),\n    zona_lat: Number(j.zona_lat),\n    zona_lng: Number(j.zona_lng),\n    franja,\n    hash_pronostico: j.hash_pronostico ?? null\n  }\n};"
+      },
+      "id": "a0000001-0000-4000-8000-000000000002",
+      "name": "Normalizar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "getAll",
+        "tableId": "informe_pronostico",
+        "returnAll": false,
+        "limit": 1,
+        "filterType": "manual",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            { "keyName": "modelo", "condition": "eq", "keyValue": "={{ $('Normalizar').item.json.modelo }}" },
+            { "keyName": "zona_lat", "condition": "eq", "keyValue": "={{ $('Normalizar').item.json.zona_lat }}" },
+            { "keyName": "zona_lng", "condition": "eq", "keyValue": "={{ $('Normalizar').item.json.zona_lng }}" },
+            { "keyName": "fecha", "condition": "eq", "keyValue": "={{ $('Normalizar').item.json.fecha }}" },
+            { "keyName": "franja", "condition": "eq", "keyValue": "={{ $('Normalizar').item.json.franja }}" },
+            { "keyName": "deporte_id", "condition": "eq", "keyValue": "={{ $('Normalizar').item.json.deporte_id }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a0000001-0000-4000-8000-000000000003",
+      "name": "Buscar existente",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [440, 300],
+      "alwaysOutputData": true,
+      "credentials": { "supabaseApi": { "id": "REEMPLAZAR_CON_ID_CREDENCIAL", "name": "Supabase faltauno" } }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose" },
+          "conditions": [
+            {
+              "id": "c-existe",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": { "type": "string", "operation": "notEmpty", "singleValue": true }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a0000001-0000-4000-8000-000000000004",
+      "name": "¿Existe?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [660, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose" },
+          "conditions": [
+            {
+              "id": "c-update",
+              "leftValue": "={{ $('Normalizar').item.json.action }}",
+              "rightValue": "update",
+              "operator": { "type": "string", "operation": "equals" }
+            },
+            {
+              "id": "c-hash-cambio",
+              "leftValue": "={{ $('Normalizar').item.json.hash_pronostico }}",
+              "rightValue": "={{ $json.hash_pronostico }}",
+              "operator": { "type": "string", "operation": "notEquals" }
+            },
+            {
+              "id": "c-hash-presente",
+              "leftValue": "={{ $('Normalizar').item.json.hash_pronostico }}",
+              "rightValue": "",
+              "operator": { "type": "string", "operation": "notEmpty", "singleValue": true }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a0000001-0000-4000-8000-000000000005",
+      "name": "¿Actualizar?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [880, 200]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "tableId": "informe_pronostico",
+        "filterType": "manual",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [{ "keyName": "id", "condition": "eq", "keyValue": "={{ $json.id }}" }]
+        },
+        "dataToSend": "defineBelow",
+        "fieldsUi": {
+          "fieldValues": [
+            { "fieldId": "resumen", "fieldValue": "={{ $('Normalizar').item.json.resumen }}" },
+            {
+              "fieldId": "datos_ambientales",
+              "fieldValue": "={{ JSON.stringify($('Normalizar').item.json.datos_ambientales) }}"
+            },
+            {
+              "fieldId": "interpretacion_disponible",
+              "fieldValue": "={{ $('Normalizar').item.json.interpretacion_disponible }}"
+            },
+            { "fieldId": "hash_pronostico", "fieldValue": "={{ $('Normalizar').item.json.hash_pronostico }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a0000001-0000-4000-8000-000000000006",
+      "name": "Actualizar fila",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [1100, 120],
+      "credentials": { "supabaseApi": { "id": "REEMPLAZAR_CON_ID_CREDENCIAL", "name": "Supabase faltauno" } }
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "informe_pronostico",
+        "dataToSend": "defineBelow",
+        "fieldsUi": {
+          "fieldValues": [
+            { "fieldId": "zona", "fieldValue": "={{ $('Normalizar').item.json.zona }}" },
+            { "fieldId": "fecha", "fieldValue": "={{ $('Normalizar').item.json.fecha }}" },
+            { "fieldId": "resumen", "fieldValue": "={{ $('Normalizar').item.json.resumen }}" },
+            {
+              "fieldId": "datos_ambientales",
+              "fieldValue": "={{ JSON.stringify($('Normalizar').item.json.datos_ambientales) }}"
+            },
+            {
+              "fieldId": "interpretacion_disponible",
+              "fieldValue": "={{ $('Normalizar').item.json.interpretacion_disponible }}"
+            },
+            { "fieldId": "deporte_id", "fieldValue": "={{ $('Normalizar').item.json.deporte_id }}" },
+            { "fieldId": "modelo", "fieldValue": "={{ $('Normalizar').item.json.modelo }}" },
+            { "fieldId": "zona_lat", "fieldValue": "={{ $('Normalizar').item.json.zona_lat }}" },
+            { "fieldId": "zona_lng", "fieldValue": "={{ $('Normalizar').item.json.zona_lng }}" },
+            { "fieldId": "franja", "fieldValue": "={{ $('Normalizar').item.json.franja }}" },
+            { "fieldId": "hash_pronostico", "fieldValue": "={{ $('Normalizar').item.json.hash_pronostico }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a0000001-0000-4000-8000-000000000007",
+      "name": "Crear fila",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [880, 420],
+      "credentials": { "supabaseApi": { "id": "REEMPLAZAR_CON_ID_CREDENCIAL", "name": "Supabase faltauno" } }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [{ "id": "s-creado", "name": "accion", "value": "creado", "type": "string" }]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "a0000001-0000-4000-8000-000000000008",
+      "name": "Marcar creado",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1100, 420]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [{ "id": "s-actualizado", "name": "accion", "value": "actualizado", "type": "string" }]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "a0000001-0000-4000-8000-000000000009",
+      "name": "Marcar actualizado",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1320, 120]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [{ "id": "s-existente", "name": "accion", "value": "existente", "type": "string" }]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "a0000001-0000-4000-8000-000000000010",
+      "name": "Marcar existente",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1100, 300]
+    }
+  ],
+  "connections": {
+    "Entrada": { "main": [[{ "node": "Normalizar", "type": "main", "index": 0 }]] },
+    "Normalizar": { "main": [[{ "node": "Buscar existente", "type": "main", "index": 0 }]] },
+    "Buscar existente": { "main": [[{ "node": "¿Existe?", "type": "main", "index": 0 }]] },
+    "¿Existe?": {
+      "main": [[{ "node": "¿Actualizar?", "type": "main", "index": 0 }], [{ "node": "Crear fila", "type": "main", "index": 0 }]]
+    },
+    "¿Actualizar?": {
+      "main": [
+        [{ "node": "Actualizar fila", "type": "main", "index": 0 }],
+        [{ "node": "Marcar existente", "type": "main", "index": 0 }]
+      ]
+    },
+    "Actualizar fila": { "main": [[{ "node": "Marcar actualizado", "type": "main", "index": 0 }]] },
+    "Crear fila": { "main": [[{ "node": "Marcar creado", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "notes": "Subworkflow. Lo llaman B (webhook del back) y C (schedule). Salida: fila con campo accion = creado | actualizado | existente. Cuando el pronóstico existe y action=create, devuelve la fila sin escribir."
+}

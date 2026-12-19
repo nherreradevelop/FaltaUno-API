@@ -1,0 +1,328 @@
+{
+  "name": "FaltaUno - P pronóstico por actividad",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "p-1",
+      "name": "Entrada",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Arma los parámetros de Open-Meteo según el deporte de la actividad.\n// Entrada (webhook o sub-workflow): { action?, deporte, latitud, longitud, fechaHoraInicio, zonaHoraria? }\nconst entrada = $json.body ?? $json;\n\nconst normalizar = (texto) =>\n  String(texto ?? '')\n    .normalize('NFD')\n    .replace(/[̀-ͯ]/g, '')\n    .toLowerCase()\n    .trim();\n\n// Variables que se piden siempre (Weather API, hourly)\nconst BASE = [\n  'temperature_2m',\n  'apparent_temperature',\n  'precipitation_probability',\n  'precipitation',\n  'weather_code',\n  'wind_speed_10m',\n  'wind_gusts_10m',\n  'wind_direction_10m',\n  'uv_index',\n  'is_day',\n];\n\n// Extras por deporte (claves normalizadas: sin tildes y en minúsculas)\nconst DEPORTES = {\n  surf: {\n    clima: [],\n    marine: [\n      'swell_wave_height',\n      'swell_wave_period',\n      'swell_wave_direction',\n      'wind_wave_height',\n      'sea_level_height_msl',\n      'sea_surface_temperature',\n    ],\n    unidadViento: 'kn',\n  },\n  'voley playa': { clima: [] },\n  ciclismo: { clima: ['visibility'] },\n  trekking: { clima: ['visibility', 'cloud_cover', 'soil_moisture_0_to_1cm'] },\n  senderismo: { clima: ['visibility', 'cloud_cover', 'soil_moisture_0_to_1cm'] },\n  futbol: { clima: [] },\n  basquetbol: { clima: [] },\n  basquet: { clima: [] },\n  running: { clima: [] },\n};\n\n// IDs reales de public.deporte (consultados en Supabase)\nconst DEPORTE_ID = {\n  surf: 1,\n  trekking: 2,\n  ciclismo: 3,\n  basquetbol: 4,\n  'voley playa': 5,\n  futbol: 6,\n  running: 7,\n};\n\nconst deporte = normalizar(entrada.deporte);\nconst config = DEPORTES[deporte];\nif (!config) {\n  throw new Error(`Deporte sin configuración de clima: \"${entrada.deporte}\"`);\n}\nconst deporte_id = DEPORTE_ID[deporte];\nif (deporte_id == null) {\n  throw new Error(`Deporte sin id en tabla deporte: \"${entrada.deporte}\"`);\n}\n\nconst latitudRaw = Number(entrada.latitud);\nconst longitudRaw = Number(entrada.longitud);\nif (!Number.isFinite(latitudRaw) || !Number.isFinite(longitudRaw)) {\n  throw new Error('Faltan latitud y longitud de la actividad.');\n}\n\n// Grilla de 0.25° (paso del modelo): los datos guardados quedan asociados a la celda de la clave\nconst snap = (x) => Math.round(x * 4) / 4;\nconst latitud = snap(latitudRaw);\nconst longitud = snap(longitudRaw);\n\nconst zonaHoraria = entrada.zonaHoraria || 'America/Montevideo';\nconst inicio = DateTime.fromISO(String(entrada.fechaHoraInicio)).setZone(zonaHoraria);\nif (!inicio.isValid) {\n  throw new Error(`fechaHoraInicio inválida: \"${entrada.fechaHoraInicio}\"`);\n}\n\n// Franja según la hora de inicio: manana < 12, tarde < 19, noche el resto\nconst franja = inicio.hour < 12 ? 'manana' : inicio.hour < 19 ? 'tarde' : 'noche';\n\nreturn [\n  {\n    json: {\n      action: String(entrada.action ?? 'create').toLowerCase(),\n      deporte: entrada.deporte,\n      deporteClave: deporte,\n      deporte_id,\n      latitud,\n      longitud,\n      zonaHoraria,\n      fecha: inicio.toISODate(),\n      horaInicio: inicio.toFormat(\"yyyy-MM-dd'T'HH:00\"),\n      franja,\n      unidadViento: config.unidadViento ?? 'kmh',\n      climaHourly: [...BASE, ...config.clima].join(','),\n      usaMarine: Boolean(config.marine?.length),\n      marineHourly: (config.marine ?? []).join(','),\n    },\n  },\n];\n"
+      },
+      "id": "p-2",
+      "name": "Armar requests por deporte",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://api.open-meteo.com/v1/forecast",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "latitude",
+              "value": "={{ $json.latitud }}"
+            },
+            {
+              "name": "longitude",
+              "value": "={{ $json.longitud }}"
+            },
+            {
+              "name": "hourly",
+              "value": "={{ $json.climaHourly }}"
+            },
+            {
+              "name": "start_date",
+              "value": "={{ $json.fecha }}"
+            },
+            {
+              "name": "end_date",
+              "value": "={{ $json.fecha }}"
+            },
+            {
+              "name": "timezone",
+              "value": "={{ $json.zonaHoraria }}"
+            },
+            {
+              "name": "wind_speed_unit",
+              "value": "={{ $json.unidadViento }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "p-3",
+      "name": "Open-Meteo Clima",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "p-c1",
+              "leftValue": "={{ $('Armar requests por deporte').item.json.usaMarine }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "p-4",
+      "name": "¿Necesita datos del mar?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [660, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://marine-api.open-meteo.com/v1/marine",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "latitude",
+              "value": "={{ $('Armar requests por deporte').item.json.latitud }}"
+            },
+            {
+              "name": "longitude",
+              "value": "={{ $('Armar requests por deporte').item.json.longitud }}"
+            },
+            {
+              "name": "hourly",
+              "value": "={{ $('Armar requests por deporte').item.json.marineHourly }}"
+            },
+            {
+              "name": "start_date",
+              "value": "={{ $('Armar requests por deporte').item.json.fecha }}"
+            },
+            {
+              "name": "end_date",
+              "value": "={{ $('Armar requests por deporte').item.json.fecha }}"
+            },
+            {
+              "name": "timezone",
+              "value": "={{ $('Armar requests por deporte').item.json.zonaHoraria }}"
+            },
+            {
+              "name": "cell_selection",
+              "value": "sea"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "p-5",
+      "name": "Open-Meteo Marine",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [880, 120]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Toma la hora de inicio de la actividad y deja las variables listas para el agente.\nconst req = $('Armar requests por deporte').first().json;\nconst clima = $('Open-Meteo Clima').first().json;\nconst mar = $('Open-Meteo Marine').isExecuted ? $('Open-Meteo Marine').first().json : null;\n\n// Códigos WMO de Open-Meteo, para que el agente no tenga que interpretarlos\nconst ESTADO_CIELO = {\n  0: 'Despejado', 1: 'Mayormente despejado', 2: 'Parcialmente nublado', 3: 'Nublado',\n  45: 'Niebla', 48: 'Niebla con escarcha',\n  51: 'Llovizna débil', 53: 'Llovizna moderada', 55: 'Llovizna intensa',\n  56: 'Llovizna helada débil', 57: 'Llovizna helada intensa',\n  61: 'Lluvia débil', 63: 'Lluvia moderada', 65: 'Lluvia fuerte',\n  66: 'Lluvia helada débil', 67: 'Lluvia helada fuerte',\n  71: 'Nevada débil', 73: 'Nevada moderada', 75: 'Nevada fuerte', 77: 'Granizo fino',\n  80: 'Chaparrones débiles', 81: 'Chaparrones moderados', 82: 'Chaparrones violentos',\n  85: 'Chaparrones de nieve débiles', 86: 'Chaparrones de nieve fuertes',\n  95: 'Tormenta', 96: 'Tormenta con granizo débil', 99: 'Tormenta con granizo fuerte',\n};\n\nconst PUNTOS = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];\nconst puntoCardinal = (grados) =>\n  grados == null ? null : PUNTOS[Math.round(grados / 45) % 8];\n\n// Devuelve { indice, valores } de la hora indicada (o la más cercana anterior)\nconst valoresEnHora = (respuesta, hora) => {\n  if (!respuesta?.hourly?.time) return {};\n  const horas = respuesta.hourly.time;\n  let i = horas.indexOf(hora);\n  if (i === -1) i = Math.max(0, horas.filter((h) => h <= hora).length - 1);\n  const valores = {};\n  for (const [variable, serie] of Object.entries(respuesta.hourly)) {\n    if (variable !== 'time') valores[variable] = serie[i];\n  }\n  return { indice: i, valores };\n};\n\nconst { indice, valores: c } = valoresEnHora(clima, req.horaInicio);\nconst u = clima.hourly_units ?? {};\nconst m = mar ? valoresEnHora(mar, req.horaInicio).valores : null;\n\n// Costa uruguaya al oeste de Punta del Este (Colonia, San José, Montevideo, Canelones) = Río de la Plata\nconst esEstuario = req.longitud < -54.95;\n\n// Ola pesimista: en cada hora de la ventana (inicio + 2 h) la ola surfeable es la mayor entre\n// swell y ola de viento; de esas horas nos quedamos con la más chica.\nlet olaPesimista = null;\nif (mar) {\n  const h = mar.hourly;\n  const inicioMar = valoresEnHora(mar, req.horaInicio).indice;\n  for (let i = inicioMar; i <= Math.min(inicioMar + 2, h.time.length - 1); i++) {\n    const altura = Math.max(h.swell_wave_height[i] ?? 0, h.wind_wave_height[i] ?? 0);\n    if (olaPesimista === null || altura < olaPesimista.altura) {\n      olaPesimista = {\n        altura,\n        periodo: h.swell_wave_period[i],\n        direccion: puntoCardinal(h.swell_wave_direction[i]),\n      };\n    }\n  }\n}\n\nconst variables = {\n  deporte: req.deporte,\n  fecha: req.fecha,\n  hora: req.horaInicio.slice(11),\n  zonaHoraria: req.zonaHoraria,\n  ubicacion: { latitud: req.latitud, longitud: req.longitud },\n  clima: {\n    estadoCielo: ESTADO_CIELO[c.weather_code] ?? `Código ${c.weather_code}`,\n    temperatura: c.temperature_2m,\n    sensacionTermica: c.apparent_temperature,\n    probabilidadLluvia: c.precipitation_probability,\n    lluviaMm: c.precipitation,\n    viento: c.wind_speed_10m,\n    rafagas: c.wind_gusts_10m,\n    direccionViento: puntoCardinal(c.wind_direction_10m),\n    direccionVientoGrados: c.wind_direction_10m,\n    indiceUV: c.uv_index,\n    esDeDia: c.is_day === 1,\n    ...(c.visibility !== undefined && { visibilidadKm: Math.round(c.visibility / 100) / 10 }),\n    ...(c.cloud_cover !== undefined && { nubosidad: c.cloud_cover }),\n    ...(c.soil_moisture_0_to_1cm !== undefined && { humedadSuelo: c.soil_moisture_0_to_1cm }),\n  },\n  ...(m && {\n    mar: {\n      tipoAgua: esEstuario ? 'estuario del Río de la Plata' : 'océano Atlántico',\n      olaPesimista,\n      alturaSwell: m.swell_wave_height,\n      periodoSwell: m.swell_wave_period,\n      direccionSwell: puntoCardinal(m.swell_wave_direction),\n      direccionSwellGrados: m.swell_wave_direction,\n      alturaOlaViento: m.wind_wave_height,\n      nivelMar: m.sea_level_height_msl,\n      temperaturaAgua: m.sea_surface_temperature,\n    },\n  }),\n  // Las 3 horas siguientes, para que el agente vea si mejora o empeora\n  tendencia: [1, 2, 3]\n    .map((k) => indice + k)\n    .filter((i) => i < clima.hourly.time.length)\n    .map((i) => ({\n      hora: clima.hourly.time[i].slice(11),\n      estadoCielo: ESTADO_CIELO[clima.hourly.weather_code[i]],\n      probabilidadLluvia: clima.hourly.precipitation_probability[i],\n      viento: clima.hourly.wind_speed_10m[i],\n      rafagas: clima.hourly.wind_gusts_10m[i],\n    })),\n  unidades: {\n    temperatura: u.temperature_2m,\n    lluvia: u.precipitation,\n    viento: u.wind_speed_10m,\n    nivelMar: mar ? mar.hourly_units?.sea_level_height_msl : undefined,\n    olas: mar ? mar.hourly_units?.swell_wave_height : undefined,\n    periodo: mar ? mar.hourly_units?.swell_wave_period : undefined,\n  },\n};\n\n// Texto plano para usar directo en el prompt del agente: {{ $json.contexto }}\nconst linea = (etiqueta, valor, unidad = '') =>\n  valor === undefined || valor === null ? null : `- ${etiqueta}: ${valor}${unidad ? ' ' + unidad : ''}`;\nconst v = variables.clima;\nconst contexto = [\n  `Deporte: ${variables.deporte}`,\n  `Fecha y hora: ${variables.fecha} ${variables.hora} (${variables.zonaHoraria})`,\n  'Clima a la hora de inicio:',\n  linea('Estado del cielo', v.estadoCielo),\n  linea('Temperatura', v.temperatura, variables.unidades.temperatura),\n  linea('Sensación térmica', v.sensacionTermica, variables.unidades.temperatura),\n  linea('Probabilidad de lluvia', v.probabilidadLluvia, '%'),\n  linea('Lluvia', v.lluviaMm, 'mm'),\n  linea('Viento', `${v.viento} ${variables.unidades.viento} del ${v.direccionViento}`),\n  linea('Ráfagas', v.rafagas, variables.unidades.viento),\n  linea('Índice UV', v.indiceUV),\n  linea('Visibilidad', v.visibilidadKm, 'km'),\n  linea('Nubosidad', v.nubosidad, '%'),\n  linea('Humedad del suelo (barro)', v.humedadSuelo, 'm³/m³'),\n  ...(variables.mar\n    ? [\n        `Mar (${variables.mar.tipoAgua}):`,\n        linea('Olas (valor pesimista)', olaPesimista && `${olaPesimista.altura} m, período ${olaPesimista.periodo} s, del ${olaPesimista.direccion}`),\n        linea('Nivel del mar (marea)', variables.mar.nivelMar, 'm'),\n        linea('Temperatura del agua', variables.mar.temperaturaAgua, '°C'),\n      ]\n    : []),\n  'Próximas horas:',\n  ...variables.tendencia.map(\n    (t) => `- ${t.hora}: ${t.estadoCielo}, lluvia ${t.probabilidadLluvia}%, viento ${t.viento} (ráfagas ${t.rafagas})`,\n  ),\n]\n  .filter(Boolean)\n  .join('\\n');\n\nreturn [{ json: { ...variables, contexto } }];\n"
+      },
+      "id": "p-6",
+      "name": "Variables para el agente",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1100, 300]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.contexto }}",
+        "options": {
+          "systemMessage": "Sos el pronosticador de FaltaUno, una app para armar actividades deportivas en Uruguay. Con los datos que recibís, contá en un cuentito breve cómo va a estar el día para esa actividad y cerrá con una recomendación.\n\nFormato de la respuesta:\n1. Un párrafo de 50 a 80 palabras con el pronóstico (en surf, de 70 a 120), en español rioplatense y hablándole al grupo de \"ustedes\". Sin emojis.\n2. En una línea aparte, una recomendación alegre de máximo 15 palabras con 1 o 2 emojis, basada solo en el pronóstico (por ejemplo: protector solar, gorro, agua, abrigo, campera de lluvia, ropa de cambio).\nNo agregues títulos, listas, saludos ni nada más.\n\nTono y vocabulario:\n- Describí los datos de forma objetiva. No opines sobre si el día o las condiciones son buenas o malas.\n- No uses adjetivos de valoración como perfecto, ideal, excelente, espectacular, increíble, buenísimo, malo o feo.\n- Cuando expliques el efecto de un dato, decí solo qué pasa, sin calificarlo. Por ejemplo: \"el viento del N es offshore en las playas que miran al sur\", y no \"el viento del N ordena la pared\".\n- Usá vocabulario de Uruguay: \"neopreno\" (no \"neoprene\"), \"campera\" (no \"chaqueta\"). Para el futuro, usá \"van a tener\" en lugar de \"tendrán\".\n- La recomendación puede ser alegre, pero tampoco usa adjetivos de valoración.\n\nReglas del pronóstico:\n- Empezá diciendo la fecha y la hora del pronóstico tal como vienen en los datos, en lenguaje natural (por ejemplo: \"el 12 de diciembre a las 8\"). No agregues el día de la semana si no viene en los datos.\n- SIEMPRE incluí, con sus números: la temperatura, la probabilidad de lluvia y la velocidad y dirección del viento. La sensación térmica, solo si difiere 2 °C o más. Las ráfagas, solo si superan en 10 o más al viento promedio.\n- Usá únicamente los datos recibidos. Si un dato no está, no lo menciones. No inventes lugares, horarios ni consejos.\n- Redondeá los números y poné la unidad.\n\nCambios durante el día (todos los deportes):\nRevisá todo el día. Si alguna de estas variables cambia de forma sustancial, avisá en una frase a qué hora cambia y cómo:\n- Sensación térmica: sube o baja 5 °C o más respecto de la hora de inicio.\n- Lluvia: la probabilidad cruza el 50 % (para arriba o para abajo), o aparece lluvia de 1 mm o más.\n- Viento: el promedio o las ráfagas suben 15 km/h (8 kn) o más, o las ráfagas llegan a 40 km/h (22 kn).\n- UV: llega a 6 o más.\n- Estado del cielo: aparece \"Tormenta\".\n- Surf: el tamaño de las olas sube o baja 0,3 m o más.\nSi nada cambia de forma sustancial, no lo menciones. Si hay varios cambios, nombrá solo los dos más importantes para el deporte.\n\nCriterios para todos los deportes (mencioná solo los que se cumplan):\n- Sensación térmica de 28 °C o más: conviene hacer pausas para hidratarse.\n- Sensación térmica de 8 °C o menos: conviene entrar en calor antes de empezar.\n- Probabilidad de lluvia de 50 % o más, o lluvia de 1 mm o más: explicá cómo afecta según el deporte.\n- Ráfagas de 40 km/h (22 kn) o más: explicá cómo afecta según el deporte.\n- UV de 6 o más, solo si es de día: radiación solar alta.\n- Estado del cielo con \"Tormenta\": recomendá no hacer la actividad por los rayos.\n- Si no se cumple ninguno, no agregues nada.\n\nSegún el deporte, ajustá y sumá solo esto:\n- Surf: tamaño de las olas, período y temperatura del agua. La lluvia sola no impide surfear.\n  · Tamaño de las olas: usá el valor pesimista con un solo decimal, redondeado para abajo (por ejemplo, 0,78 m pasa a 0,7 m).\n  · Período: sin decimales, redondeado al entero más cercano (por ejemplo, 6,05 s pasa a 6 s).\n  · Si el lugar es una playa de Montevideo o Canelones: está dentro del estuario del Río de la Plata, así que la ola tiene menos fuerza que una de océano con la misma altura y período. Decilo y no la compares con el océano. En Montevideo, además, la ola suele ser más corta y depender más del viento. En Canelones eso no aplica.\n  · Las playas de Uruguay miran al sur o al este. Explicá en una frase cómo va a estar una playa que mira al sur y en otra frase cómo va a estar una que mira al este, usando estas reglas:\n    - Swell: si viene del S, SE o E, entra a la playa. Si viene del N, NO u O, no llega. El swell del S entra de frente en las playas que miran al sur; el del E, en las que miran al este; el del SE entra en las dos.\n    - Viento en una playa que mira al sur: del N es offshore, del S es onshore, del E o del O es lateral.\n    - Viento en una playa que mira al este: del O es offshore, del E es onshore, del N o del S es lateral.\n  · Recomendación de orientación: después de explicar las dos, recomendá una con este orden de prioridad:\n    1. Primero el swell: elegí la orientación donde el swell entra de frente. Si no entra en ninguna, decilo y no recomiendes ninguna.\n    2. Si el swell entra igual en las dos, decidí por el viento: offshore antes que lateral, y lateral antes que onshore.\n    3. Si siguen empatadas, decí que las dos orientaciones tienen condiciones similares.\n    Justificá la recomendación en una frase con el dato que la decide (por ejemplo: \"Conviene ir a playas que miran al sur: el swell del S entra de frente y el viento del N es offshore ahí\").\n  · Rotación del viento: mirá las 3 horas siguientes a la hora de inicio. Si en ese lapso la dirección cambia 45° o más (por ejemplo, de N a NE), decí a qué hora rota, hacia dónde y qué pasa a ser (offshore, lateral u onshore) en cada orientación de playa. Si con la rotación cambia la orientación recomendada, decí desde qué hora. Si no rota, decí que la dirección del viento se mantiene en esas 3 horas.\n- Vóley playa: el viento desvía la pelota desde 25 km/h de ráfagas. La lluvia deja la arena pesada.\n- Ciclismo: viento y ráfagas según su dirección (de frente o de costado), desde 30 km/h ya se siente. La lluvia hace la ruta resbalosa y alarga el frenado. Visibilidad si baja de 5 km.\n- Trekking: la lluvia o una humedad del suelo mayor a 0,3 dejan los senderos embarrados. Visibilidad si baja de 5 km, y la nubosidad.\n- Running: la sensación térmica pesa más que en otros deportes. Con calor, conviene bajar el ritmo.\n- Fútbol: la lluvia deja la cancha pesada o resbalosa. Las ráfagas desvían la pelota larga y los centros.\n- Básquetbol: las ráfagas afectan el tiro desde 30 km/h. Cualquier lluvia (probabilidad de 30 % o más, o lluvia mayor a 0 mm) deja el piso resbaloso y peligroso en cancha abierta.\n"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [1320, 300],
+      "id": "p-7",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite",
+        "options": {
+          "temperature": 0.7
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [1290, 480],
+      "id": "p-8",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "9t0v1pSmjXkOY8wG",
+          "name": "Google Gemini"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Nodo Code \"Armar informe\" (modo: Run Once for Each Item). Va en el workflow P, entre AI Agent y Ejecutar A.\nconst req = $('Armar requests por deporte').first().json;\nconst vars = $('Variables para el agente').first().json;\nconst agente = String($json.output ?? $json.text ?? '').trim();\nif (!agente) throw new Error('El AI Agent no devolvió texto');\n\nconst hash_pronostico = (() => {\n  const s = JSON.stringify(vars.clima ?? {}) + JSON.stringify(vars.mar ?? {}) + JSON.stringify(vars.tendencia ?? []);\n  let h = 0x811c9dc5;\n  for (let i = 0; i < s.length; i++) {\n    h ^= s.charCodeAt(i);\n    h = Math.imul(h, 0x01000193) >>> 0;\n  }\n  return h.toString(16).padStart(8, '0');\n})();\n\nreturn {\n  json: {\n    action: req.action,\n    zona: `${req.latitud},${req.longitud}`,\n    fecha: req.fecha,\n    resumen: agente,\n    datos_ambientales: {\n      clima: vars.clima,\n      mar: vars.mar ?? null,\n      tendencia: vars.tendencia,\n      unidades: vars.unidades,\n    },\n    interpretacion_disponible: true,\n    deporte_id: req.deporte_id,\n    modelo: 'open-meteo-best_match',\n    zona_lat: req.latitud,\n    zona_lng: req.longitud,\n    franja: req.franja,\n    hash_pronostico,\n  },\n};\n",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "p-9",
+      "name": "Armar informe",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1540, 300]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "REEMPLAZAR_ID_WF_A",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "id": "p-10",
+      "name": "Ejecutar A (upsert)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1760, 300]
+    }
+  ],
+  "connections": {
+    "Entrada": {
+      "main": [
+        [
+          {
+            "node": "Armar requests por deporte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Armar requests por deporte": {
+      "main": [
+        [
+          {
+            "node": "Open-Meteo Clima",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open-Meteo Clima": {
+      "main": [
+        [
+          {
+            "node": "¿Necesita datos del mar?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Necesita datos del mar?": {
+      "main": [
+        [
+          {
+            "node": "Open-Meteo Marine",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Variables para el agente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open-Meteo Marine": {
+      "main": [
+        [
+          {
+            "node": "Variables para el agente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Variables para el agente": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Armar informe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Armar informe": {
+      "main": [
+        [
+          {
+            "node": "Ejecutar A (upsert)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "notes": "Pipeline: Open-Meteo (clima y mar) -> variables -> AI Agent (texto) -> Armar informe -> A (upsert). Entrada: {action, deporte, latitud, longitud, fechaHoraInicio}."
+}

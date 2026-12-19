@@ -1,6 +1,6 @@
 # Integración continua (Plan de calidad - SQA):
 # en cada pull request y push a develop/main se ejecutan el análisis estático,
-# el formato, la compilación y las pruebas. Si alguna etapa falla, no se puede hacer merge.
+# el formato, la compilación y las pruebas de la API. Si alguna etapa falla, no se puede hacer merge.
 name: CI
 
 on:
@@ -31,6 +31,23 @@ jobs:
     name: API - compilación y pruebas
     runs-on: ubuntu-latest
     services:
+      mongo:
+        image: mongo:8
+        env:
+          MONGO_INITDB_ROOT_USERNAME: faltauno
+          MONGO_INITDB_ROOT_PASSWORD: faltauno_dev
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1})'"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
       postgres:
         image: postgres:17
         env:
@@ -45,6 +62,8 @@ jobs:
     env:
       NODE_ENV: test
       POSTGRES_URL_TEST: postgres://faltauno:faltauno_dev@localhost:5432/faltauno_test
+      REDIS_URL_TEST: redis://localhost:6379/15
+      MONGO_URL_TEST: mongodb://faltauno:faltauno_dev@localhost:27017/?authSource=admin
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -62,38 +81,4 @@ jobs:
       - name: Pruebas
         if: hashFiles('api/package.json') != ''
         working-directory: api
-        run: npm test --if-present
-
-  web:
-    name: Web - compilación
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-      - name: Instalar dependencias
-        if: hashFiles('web/package.json') != ''
-        working-directory: web
-        run: npm install
-      - name: Compilar
-        if: hashFiles('web/package.json') != ''
-        working-directory: web
-        run: npm run build --if-present
-
-  mobile:
-    name: Mobile - verificación de tipos
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-      - name: Instalar dependencias
-        if: hashFiles('mobile/package.json') != ''
-        working-directory: mobile
-        run: npm install
-      - name: Verificar tipos
-        if: hashFiles('mobile/package.json') != ''
-        working-directory: mobile
-        run: npx tsc --noEmit
+        run: npm run test:cobertura -- --runInBand

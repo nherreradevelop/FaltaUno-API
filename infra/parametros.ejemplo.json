@@ -1,0 +1,17 @@
+[
+  { "ParameterKey": "NombreParDeClaves", "ParameterValue": "FaltaUnoClaves" },
+  { "ParameterKey": "IpParaAdministrar", "ParameterValue": "0.0.0.0/32" },
+  { "ParameterKey": "DominioWeb", "ParameterValue": "faltauno.tda.lat" },
+  { "ParameterKey": "DominioApi", "ParameterValue": "api.faltauno.tda.lat" },
+  { "ParameterKey": "BaseDatos", "ParameterValue": "supabase" },
+  {
+    "ParameterKey": "PostgresUrl",
+    "ParameterValue": "postgresql://<usuario>:<contraseña>@<host>.pooler.supabase.com:5432/postgres"
+  },
+  { "ParameterKey": "ClaveMensajes", "ParameterValue": "0000000000000000000000000000000000000000000000000000000000000000" },
+  { "ParameterKey": "GoogleClientIds", "ParameterValue": "" },
+  { "ParameterKey": "GoogleMapsApiKeyApi", "ParameterValue": "" },
+  { "ParameterKey": "CloudinaryUrl", "ParameterValue": "" },
+  { "ParameterKey": "GoogleClientIdWeb", "ParameterValue": "" },
+  { "ParameterKey": "GoogleMapsApiKeyWeb", "ParameterValue": "" }
+]

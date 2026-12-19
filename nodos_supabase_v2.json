@@ -1,0 +1,29 @@
+{
+  "name": "Supabase - guardar resultados (faltauno)",
+  "nodes": [
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "informe_pronostico",
+        "dataToSend": "autoMapInputData"
+      },
+      "id": "5b1e2c3d-0001-4a00-9000-000000000001",
+      "name": "Supabase - insertar informe_pronostico",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [480, 300],
+      "credentials": {
+        "supabaseApi": {
+          "id": "REEMPLAZAR_CON_ID_DE_CREDENCIAL",
+          "name": "Supabase faltauno"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "notes": "Proyecto: riirvllbredbemgfixmp (sa-east-1). Credencial tipo Supabase API: Host https://riirvllbredbemgfixmp.supabase.co y la service role key (guardarla en la credencial de n8n, no en este archivo). Los campos del item deben llamarse igual que las columnas de informe_pronostico (zona, fecha, resumen, datos_ambientales, interpretacion_disponible, deporte_id, modelo, zona_lat, zona_lng, franja, hash_pronostico)."
+    }
+  ],
+  "connections": {},
+  "active": false,
+  "settings": { "executionOrder": "v1" }
+}
