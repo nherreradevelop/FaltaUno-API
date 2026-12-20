@@ -1,6 +1,6 @@
 /**
  * Avisos que generan los demás casos de uso (CU40 RN1). Cada tipo lo crea su caso de uso cuando exista:
- * Pendiente: CU06, CU12, CU13, CU17, CU21, CU29, CU31, CU32, CU36 y CU38.
+ * Pendiente: CU06, CU12, CU13, CU17, CU21, CU29, CU32, CU36 y CU38.
  */
 export const TIPOS_NOTIFICACION = [
   'gastoRegistrado', // CU23 – Pagador y usuarios del reparto
@@ -14,7 +14,7 @@ export const TIPOS_NOTIFICACION = [
   'actividadCancelada', // Pendiente: CU13 – Cancelar una actividad
   'actividadEditada', // Pendiente: CU29 – Editar una actividad
   'actividadArchivada', // CU41 paso 7 y CU32 A1 – archivado automático; Pendiente: CU32 – archivado manual
-  'participanteRemovido', // Pendiente: CU31 – Remover a un participante
+  'participanteRemovido', // CU31 – Remover a un participante (aviso al removido)
   'valoracionPendiente', // Pendiente: CU21 – Valorar participantes
   'sugerenciaParticipantes', // Pendiente: CU36 – Falta Uno
   'invitadoSeUnio', // Pendiente: CU38 – Invitar al sistema

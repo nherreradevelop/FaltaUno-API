@@ -85,6 +85,13 @@ export type MotivoSinIncorporacion =
   | 'completa' // E1
   | 'faltanLugaresParaInvitados'; // RN7/RN9: hay lugar, pero no para el usuario y todos sus invitados
 
+/** CU31 paso 5: por qué no se puede remover a un participante. Cada motivo corresponde a una regla o flujo de la ficha. */
+export type MotivoSinRemocion =
+  | 'noEsOrganizador' // RN1
+  | 'yaNoAdmiteCambios' // E2 / RN2: no está Programada o su hora de inicio ya llegó
+  | 'esElOrganizador' // E3 / RN3
+  | 'yaNoParticipa'; // E1
+
 /**
  * CU21 E2 y glosario: los participantes pueden valorarse con la actividad Iniciada o Archivada.
  * Es la misma regla que decide si el detalle ofrece "valorar" (CU09 RN5).
@@ -161,6 +168,32 @@ export class Actividad {
     }
     if (lugaresPedidos > this.cuposLibres()) {
       return 'faltanLugaresParaInvitados';
+    }
+    return null;
+  }
+
+  /**
+   * CU31 paso 5: verifica que quien pide sea el organizador, que la actividad siga admitiendo cambios en sus
+   * participantes y que la persona a remover sea un participante (no el organizador) que todavía forma parte.
+   * Igual que en el CU11, la hora cuenta: entre una ejecución y otra del CU41 la actividad puede seguir Programada aunque ya empezó.
+   */
+  motivoSinRemocion(
+    solicitanteId: string,
+    removido: { participa: boolean; esOrganizador: boolean },
+    ahora: Date,
+  ): MotivoSinRemocion | null {
+    if (this.organizadorId !== solicitanteId) {
+      return 'noEsOrganizador';
+    }
+    const yaEmpezo = this.fechaHoraInicio <= ahora;
+    if (!REGLAS_DE_OPCIONES.removerParticipantes.estados.includes(this.estado) || yaEmpezo) {
+      return 'yaNoAdmiteCambios';
+    }
+    if (removido.esOrganizador) {
+      return 'esElOrganizador';
+    }
+    if (!removido.participa) {
+      return 'yaNoParticipa';
     }
     return null;
   }

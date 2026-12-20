@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { errores } from '../../comun/errores';
 import { validar } from '../../comun/validacion';
 import {
   aFiltrosDeBusqueda,
@@ -13,15 +14,18 @@ import {
   esquemaPaginaParticipantes,
   esquemaMisActividades,
   esquemaPaginaIniciadas,
+  esquemaIdDeParticipante,
+  esquemaRemoverParticipante,
   esquemaUnirseActividad,
 } from './actividades.dto';
 import { actividadNoDisponible, type ActividadesServicio } from './actividades.servicio';
 import type { CrearActividadServicio } from './crear-actividad.servicio';
+import type { RemoverParticipanteServicio } from './remover-participante.servicio';
 import type { UnirseActividadServicio } from './unirse-actividad.servicio';
 import type { PronosticoServicio } from '../pronostico/pronostico.servicio';
 
 /**
- * HTTP ↔ servicios de actividades: búsqueda y detalle (CU08, CU09), alta (CU10) e incorporación (CU11).
+ * HTTP ↔ servicios de actividades: búsqueda y detalle (CU08, CU09), alta (CU10), incorporación (CU11) y remoción (CU31).
  * En todas las rutas, requiereSesion ya completó req.usuarioId.
  */
 export class ActividadesControlador {
@@ -29,6 +33,7 @@ export class ActividadesControlador {
     private readonly servicio: ActividadesServicio,
     private readonly creacion: CrearActividadServicio,
     private readonly incorporacion: UnirseActividadServicio,
+    private readonly remocion: RemoverParticipanteServicio,
     private readonly pronostico?: Pick<PronosticoServicio, 'obtenerParaActividad'>,
   ) {}
 
@@ -115,6 +120,23 @@ export class ActividadesControlador {
     const datos = validar(esquemaUnirseActividad, req.body);
     res.status(201).json(await this.incorporacion.unirse(req.usuarioId!, actividadId, datos));
   };
+
+  /** DELETE /api/actividades/:id/participantes/:usuarioId – CU31. Cuerpo opcional: { "motivo": "..." }. */
+  removerParticipante = async (req: Request, res: Response): Promise<void> => {
+    const actividadId = leerIdDeActividad(req);
+    const usuarioIdARemover = leerIdDeParticipante(req);
+    const datos = validar(esquemaRemoverParticipante, req.body ?? {});
+    res.json(await this.remocion.remover(req.usuarioId!, actividadId, usuarioIdARemover, datos));
+  };
+}
+
+/** CU31 E1: un id con formato inválido no puede corresponder a ningún participante. */
+function leerIdDeParticipante(req: Request): string {
+  const idValido = esquemaIdDeParticipante.safeParse(req.params.usuarioId);
+  if (!idValido.success) {
+    throw errores.conflicto('PARTICIPANTE_NO_ENCONTRADO', 'Esta persona ya no forma parte de la actividad.');
+  }
+  return idValido.data;
 }
 
 /** Un id con formato inválido no puede corresponder a ninguna actividad: se responde como E2. */

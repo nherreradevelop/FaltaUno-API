@@ -465,3 +465,69 @@ export const operacionUnirseActividad = {
     503: { ...error, description: 'Google Maps no está disponible para validar el punto de partida.' },
   },
 };
+
+/** CU31 – Remover a un participante. Se monta como DELETE de /actividades/{id}/participantes/{usuarioId} en swagger.ts. */
+export const operacionRemoverParticipante = {
+  tags: ['Actividades'],
+  summary: 'CU31 – Remover a un participante',
+  description:
+    'Solo el organizador, con la actividad Programada (RN1, RN2). Quita al participante y a sus invitados externos y libera sus cupos (RN4). La actividad se bloquea durante la operación (RNF-14). Después avisa al removido por el CU40, con el motivo si se indicó; si el aviso falla, la remoción se conserva (ER2). Un reintento después de remover responde 409 PARTICIPANTE_NO_ENCONTRADO.',
+  security: seguridad,
+  parameters: [
+    { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+    {
+      name: 'usuarioId',
+      in: 'path',
+      required: true,
+      schema: { type: 'string', format: 'uuid' },
+      description: 'Id del usuario a remover.',
+    },
+  ],
+  requestBody: {
+    required: false,
+    content: {
+      'application/json': {
+        schema: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            motivo: {
+              type: 'string',
+              nullable: true,
+              maxLength: 200,
+              description: 'Opcional (pasos 3 y 4). Vacío cuenta como que no se indicó. Va en la notificación al removido.',
+            },
+          },
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'El participante y sus invitados externos dejaron la actividad (FP pasos 6 y 9).',
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            required: ['actividadId', 'cupoMaximo', 'cuposOcupados', 'cuposLibres'],
+            properties: {
+              actividadId: { type: 'string', format: 'uuid' },
+              cupoMaximo: { type: 'integer' },
+              cuposOcupados: { type: 'integer', description: 'Participantes más invitados externos, después de la remoción.' },
+              cuposLibres: { type: 'integer' },
+            },
+          },
+        },
+      },
+    },
+    400: { ...error, description: 'Motivo de más de 200 caracteres (DATOS_INVALIDOS).' },
+    401: { ...error, description: 'Sin sesión o sesión vencida (SESION_INVALIDA).' },
+    403: { ...error, description: 'RN1: quien pide no es el organizador (SOLO_ORGANIZADOR).' },
+    404: { ...error, description: 'La actividad no existe (ACTIVIDAD_NO_DISPONIBLE).' },
+    409: {
+      ...error,
+      description: 'E1 PARTICIPANTE_NO_ENCONTRADO, E2 ACTIVIDAD_NO_ADMITE_CAMBIOS, E3 NO_SE_PUEDE_REMOVER_ORGANIZADOR.',
+    },
+    500: { ...error, description: 'ER1: no se pudo remover al participante; no cambió nada (ERROR_INTERNO).' },
+  },
+};

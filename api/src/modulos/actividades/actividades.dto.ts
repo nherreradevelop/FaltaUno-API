@@ -481,6 +481,35 @@ export interface IncorporacionDto {
   cuposLibres: number;
 }
 
+/** CU31: largo máximo del motivo opcional (acordado con el equipo; va en la notificación al removido). */
+export const LARGO_MAXIMO_MOTIVO_REMOCION = 200;
+
+/** CU31 pasos 3 y 4: el motivo es opcional; vacío o solo espacios cuenta como que no se indicó. */
+export const esquemaRemoverParticipante = z
+  .object({
+    motivo: z
+      .string()
+      .trim()
+      .max(LARGO_MAXIMO_MOTIVO_REMOCION, `El motivo puede tener hasta ${LARGO_MAXIMO_MOTIVO_REMOCION} caracteres.`)
+      .nullable()
+      .optional()
+      .transform((motivo) => (motivo ? motivo : null)),
+  })
+  .strict();
+
+export type DatosRemoverParticipante = z.infer<typeof esquemaRemoverParticipante>;
+
+/** CU31: id del usuario a remover (parámetro de la ruta). */
+export const esquemaIdDeParticipante = z.string().uuid();
+
+/** CU31 paso 9: cupos de la actividad después de la remoción, para actualizar la pantalla sin otra consulta. */
+export interface RemocionDto {
+  actividadId: string;
+  cupoMaximo: number;
+  cuposOcupados: number;
+  cuposLibres: number;
+}
+
 export type DatosCrearActividad = z.infer<typeof esquemaCrearActividad>;
 
 export interface UbicacionActividad {

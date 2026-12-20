@@ -1,5 +1,9 @@
 import { esquemasSwaggerPagos, rutasSwaggerPagos } from './modulos/pagos/pagos.swagger';
-import { operacionUnirseActividad, rutasSwaggerActividades } from './modulos/actividades/actividades.swagger';
+import {
+  operacionRemoverParticipante,
+  operacionUnirseActividad,
+  rutasSwaggerActividades,
+} from './modulos/actividades/actividades.swagger';
 import { esquemasSwaggerGastos, rutasSwaggerGastos } from './modulos/gastos/gastos.swagger';
 import { esquemaSwaggerNotificacion, rutasSwaggerNotificaciones } from './modulos/notificaciones/notificaciones.swagger';
 import { rutasSwaggerValoraciones } from './modulos/valoraciones/valoraciones.swagger';
@@ -511,6 +515,9 @@ export const documentoSwagger = {
         },
       },
       post: operacionUnirseActividad, // CU11
+    },
+    '/actividades/{id}/participantes/{usuarioId}': {
+      delete: operacionRemoverParticipante, // CU31
     },
     '/actividades': {
       // CU10: el alta (POST) está en actividades.swagger.ts; acá se suma la búsqueda (GET) a la misma ruta
