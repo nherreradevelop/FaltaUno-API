@@ -47,7 +47,8 @@ export class Fcm implements EmisorPush {
             notificacionId: notificacion.id,
             usuarioId,
             destinoTipo: notificacion.destino?.tipo ?? '',
-            destinoId: notificacion.destino?.id ?? '',
+            // CU06 v2: el destino solicitudesAmistad no tiene id
+            destinoId: notificacion.destino && 'id' in notificacion.destino ? notificacion.destino.id : '',
           },
           android: {
             priority: 'high',

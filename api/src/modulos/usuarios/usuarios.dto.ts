@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { AmistadEnPerfilDto } from '../amigos/amigos.dto';
 import type { ActividadDelHistorial, EstadoActividad, PaginaDeHistorial } from '../actividades/actividades.repositorio';
 import type { Deporte } from '../deportes/deporte.entidad';
 import type { ResumenDeValoraciones } from '../valoraciones/valoraciones.repositorio';
@@ -37,13 +38,15 @@ export interface PerfilPublicoDto {
   cantidadActividades: number;
   /** CU04 RN2: el cliente muestra "Editar perfil" solo si es true. */
   esPropio: false;
+  /** CU04 v2 y CU06: relación con el usuario de la sesión, para mostrar la opción de amistad que corresponde. */
+  amistad: AmistadEnPerfilDto;
 }
 
 /**
  * CU04 FP: el perfil propio agrega el correo y la cantidad de valoraciones recibidas. En lugar de la cantidad
  * de actividades muestra el historial, que se pide aparte y paginado.
  */
-export interface PerfilPropioDto extends Omit<PerfilPublicoDto, 'esPropio' | 'cantidadActividades'> {
+export interface PerfilPropioDto extends Omit<PerfilPublicoDto, 'esPropio' | 'cantidadActividades' | 'amistad'> {
   email: string;
   cantidadValoraciones: number;
   esPropio: true;
@@ -74,6 +77,7 @@ export function aPerfilPublicoDto(
   deportes: Deporte[],
   valoraciones: ResumenDeValoraciones,
   cantidadActividades: number,
+  amistad: AmistadEnPerfilDto,
 ): PerfilPublicoDto {
   return {
     id: usuario.id,
@@ -84,6 +88,7 @@ export function aPerfilPublicoDto(
     valoracionPromedio: valoraciones.promedio,
     cantidadActividades,
     esPropio: false,
+    amistad,
   };
 }
 

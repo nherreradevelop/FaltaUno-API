@@ -12,6 +12,9 @@ import type { FinanzasTiempoRealObservador } from './modulos/gastos/finanzas-tie
 import { crearAvisoDeArchivado, type NotificadorDeArchivado } from './modulos/estados-actividades/aviso-de-archivado';
 import type { NotificacionCreada } from './modulos/notificaciones/notificaciones.eventos';
 import type { PushServicio } from './modulos/notificaciones/push.servicio';
+import { EVENTO_AMIGOS_ACTUALIZADOS, type EventosDeAmigos } from './modulos/amigos/amigos.eventos';
+import { crearAvisosDeAmistad, type NotificadorDeAmistad } from './modulos/amigos/avisos-de-amistad';
+import type { UsuariosRepositorio } from './modulos/usuarios/usuarios.repositorio';
 
 /** CU40 Android: los envíos se encolan después de guardar el aviso, fuera de las operaciones de dominio. */
 export function conectarPushAndroid(eventos: Observable<NotificacionCreada>, push: Pick<PushServicio, 'encolar'>): () => void {
@@ -134,4 +137,34 @@ export function conectarSuscripcionesDeGastos(
     desuscribirNotificaciones();
     clearInterval(temporizador);
   };
+}
+
+/** Lo que necesitan los observadores de CU06. */
+interface DependenciasSuscripcionesDeAmigos {
+  usuarios: Pick<UsuariosRepositorio, 'buscarPorId'>;
+  notificador: NotificadorDeAmistad;
+  avisador: Pick<TiempoReal, 'emitirAUsuario'>;
+  logger: Pick<Logger, 'warn' | 'error'>;
+}
+
+/**
+ * CU06: avisos del CU40 (FP paso 5 y A1 paso 6) y actualización en vivo de la pantalla Amigos y su indicador
+ * en los dispositivos del otro usuario. Devuelve la función que desuscribe todo.
+ */
+export function conectarSuscripcionesDeAmigos(
+  eventos: EventosDeAmigos,
+  dependencias: DependenciasSuscripcionesDeAmigos,
+): () => void {
+  const { usuarios, notificador, avisador, logger } = dependencias;
+  const avisos = crearAvisosDeAmistad({ usuarios, notificador, logger });
+
+  const desuscripciones = [
+    eventos.solicitudEnviada.suscribir(avisos.alEnviarSolicitud),
+    eventos.solicitudAceptada.suscribir(avisos.alAceptarSolicitud),
+    // Sin datos: cada cliente vuelve a consultar con su sesión (igual que actividades:actualizadas)
+    eventos.amistadCambiada.suscribir(({ otroUsuarioId }) =>
+      avisador.emitirAUsuario(otroUsuarioId, EVENTO_AMIGOS_ACTUALIZADOS, {}),
+    ),
+  ];
+  return () => desuscripciones.forEach((desuscribir) => desuscribir());
 }

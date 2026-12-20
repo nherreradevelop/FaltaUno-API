@@ -3,6 +3,7 @@ import { operacionUnirseActividad, rutasSwaggerActividades } from './modulos/act
 import { esquemasSwaggerGastos, rutasSwaggerGastos } from './modulos/gastos/gastos.swagger';
 import { esquemaSwaggerNotificacion, rutasSwaggerNotificaciones } from './modulos/notificaciones/notificaciones.swagger';
 import { rutasSwaggerValoraciones } from './modulos/valoraciones/valoraciones.swagger';
+import { esquemaSwaggerAmistadEnPerfil, rutasSwaggerAmigos } from './modulos/amigos/amigos.swagger';
 
 /**
  * Documentación OpenAPI de la API (Plan de calidad - SQA). Se ve en http://localhost:3000/api/docs.
@@ -91,6 +92,7 @@ export const documentoSwagger = {
               'Solo en el perfil de otro usuario (A1): cantidad de actividades archivadas o canceladas en las que participó.',
           },
           esPropio: { type: 'boolean', description: 'RN2: el cliente muestra "Editar perfil" solo si es true.' },
+          amistad: esquemaSwaggerAmistadEnPerfil,
         },
       },
       Historial: {
@@ -347,6 +349,7 @@ export const documentoSwagger = {
     ...rutasSwaggerActividades,
     ...rutasSwaggerNotificaciones,
     ...rutasSwaggerValoraciones,
+    ...rutasSwaggerAmigos,
     '/auth/login': {
       post: {
         tags: ['Autenticación'],
