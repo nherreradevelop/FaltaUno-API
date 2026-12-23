@@ -21,6 +21,8 @@ docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-co
 
 El último archivo monta la clave como `/run/secrets/firebase-admin.json` en solo lectura y ajusta la variable del contenedor. El resto de las conexiones conserva el entorno vigente: PostgreSQL compartido de Supabase, MongoDB y Redis locales. No se aplican migraciones SQL.
 
+En el entorno local de CU07, `docker-compose.override.yml` también incluye ese montaje y la variable, para que el arranque habitual conserve el push habilitado. Ese override requiere que exista la credencial local indicada; la clave no se incorpora a la imagen ni a los clientes.
+
 Mobile contiene `google-services.json` con los identificadores públicos de la app. `app.config.ts` configura `expo-notifications` y `android.googleServicesFile`. Después de cambiar módulos nativos o ese archivo hay que reconstruir Android; Expo Go no sirve para esta prueba. No se configuraron credenciales APNs ni notificaciones remotas iOS.
 
 ## Flujo y depuración
@@ -31,6 +33,14 @@ Mobile contiene `google-services.json` con los identificadores públicos de la a
 4. `PushServicio.procesar` reclama entregas con reserva temporal. Antes de enviar confirma dispositivo, cuenta, hash de sesión y vigencia en Redis. `Fcm.enviar` usa HTTP v1 con tiempos de espera. No hay llamadas externas dentro de transacciones de dominio.
 5. El toque pasa por `leerDatosPush`: valida cuenta, ID de notificación y destino actividad/perfil. Marca como leída mediante la API; si falla el marcado, conserva la navegación prevista por CU40. Los contadores se confirman en la API.
 6. `desvincularPushAndroid` se ejecuta antes de cerrar la sesión: elimina el registro autenticado, limpia avisos y desregistra el token nativo. Todos los listeners tienen limpieza. Socket.IO no genera avisos locales adicionales.
+
+### Mensajes privados (CU07)
+
+`MensajeriaServicio.enviar` confirma el mensaje y emite `mensajeEnviado`. `conectarMensajeria`, en `suscripciones.ts`, conecta dos observadores independientes: actualización por Socket.IO y `MensajeriaObservador.notificarPush`. Este último reutiliza `PushServicio.encolar` y FCM, con el texto genérico “Recibiste un mensaje nuevo.” y destino `conversacion`. No se crea una entrada en la campana de CU40 ni se incluye el contenido privado del mensaje en el push.
+
+Mobile reconoce el ID UUID del mensaje, valida que el destinatario coincida con la sesión y navega a `/mensajes/:id`. La lectura se confirma cuando el chat muestra los mensajes, mediante CU07; no se intenta marcar el UUID como una notificación de CU40.
+
+El 22/12/2026 se detectaron avisos de chat pendientes porque la credencial configurada en `api/.env` no estaba montada dentro del contenedor. Se habilitó el montaje de solo lectura en el override local y se recreó únicamente la API. Después se adelantó el reintento de un mensaje de prueba ya existente, sin crear otro mensaje: la entrega finalizó, la instalación y su sesión siguieron vigentes y se observó en la bandeja Android el aviso real de FaltaUno con el texto genérico. Ver [evidencia de CU07](testing/cu07/push-android-resultados.json).
 
 ## Cola y límites de entrega
 

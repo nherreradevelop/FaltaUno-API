@@ -1,4 +1,10 @@
 import { iniciarRetencionPagos } from './modulos/pagos/pagos-retencion';
+import { MensajeriaRepositorio } from './modulos/mensajeria/mensajeria.repositorio';
+import { UsuariosChatRepositorio } from './modulos/mensajeria/usuarios-chat.repositorio';
+import { MensajeriaServicio } from './modulos/mensajeria/mensajeria.servicio';
+import { MensajeriaObservador } from './modulos/mensajeria/mensajeria.observador';
+import type { EventoMensajeria } from './modulos/mensajeria/mensajeria.eventos';
+import { conectarMensajeria } from './suscripciones';
 import { createServer } from 'node:http';
 import { crearApp } from './app';
 import { leerConfig } from './config/env';
@@ -11,11 +17,15 @@ import { crearClienteRedis } from './infra/redis';
 import { TiempoReal } from './infra/tiempo-real';
 import { crearEventosDeActividades } from './modulos/actividades/actividades.eventos';
 import { ActividadesRepositorio } from './modulos/actividades/actividades.repositorio';
+import { AmigosRepositorio } from './modulos/amigos/amigos.repositorio';
+import { crearEventosDeAmigos } from './modulos/amigos/amigos.eventos';
+import { UsuariosRepositorio } from './modulos/usuarios/usuarios.repositorio';
 import { SesionesRepositorio } from './modulos/auth/sesiones.repositorio';
 import { NotificacionesRepositorio } from './modulos/notificaciones/notificaciones.repositorio';
 import { DIAS_DE_RETENCION, NotificacionesServicio } from './modulos/notificaciones/notificaciones.servicio';
 import { Observable } from './comun/observable';
 import { Fcm } from './infra/fcm';
+import { PushMovil } from './infra/push-movil';
 import { PushRepositorio } from './modulos/notificaciones/push.repositorio';
 import { PushServicio } from './modulos/notificaciones/push.servicio';
 import type { NotificacionCreada } from './modulos/notificaciones/notificaciones.eventos';
@@ -27,6 +37,7 @@ import {
   conectarActualizacionesFinancieras,
   conectarActualizacionesDeActividades,
   conectarPushAndroid,
+  conectarSuscripcionesDeAmigos,
 } from './suscripciones';
 import { GastosNotificacionesObservador } from './modulos/gastos/gastos-notificaciones.observador';
 import type { EventoPago } from './modulos/pagos/pagos.eventos';
@@ -71,15 +82,28 @@ function iniciar(): void {
   const notificacionesCreadas = new Observable<NotificacionCreada>(() =>
     logger.error({ evento: 'push_encolado_error' }, 'No se pudo encolar una notificación Android.'),
   );
-  const notificaciones = new NotificacionesServicio(repositorioNotificaciones, tiempoReal, undefined, notificacionesCreadas);
+  // CU20 RN2 y RN3: los avisos de una actividad silenciada no se crean ni se envían por push
+  const silencios = new ActividadesRepositorio(db);
+  const notificaciones = new NotificacionesServicio(
+    repositorioNotificaciones,
+    tiempoReal,
+    undefined,
+    notificacionesCreadas,
+    silencios,
+  );
   let pushAndroid: PushServicio | undefined;
-  if (config.FCM_PROYECTO_ID && config.FCM_CREDENCIALES_ARCHIVO) {
+  {
     const dispositivos = new PushRepositorio(mongo.db);
     pushAndroid = new PushServicio(
       dispositivos,
       sesiones,
-      new Fcm(config.FCM_PROYECTO_ID, config.FCM_CREDENCIALES_ARCHIVO),
+      new PushMovil(
+        config.FCM_PROYECTO_ID && config.FCM_CREDENCIALES_ARCHIVO
+          ? new Fcm(config.FCM_PROYECTO_ID, config.FCM_CREDENCIALES_ARCHIVO)
+          : undefined,
+      ),
       logger,
+      silencios,
     );
     const desconectarPush = conectarPushAndroid(notificacionesCreadas, pushAndroid);
     const detenerPush = pushAndroid.iniciar();
@@ -105,9 +129,27 @@ function iniciar(): void {
   );
 
   const detenerRetencion = iniciarRetencionPagos(db, logger);
+  const repositorioMensajeria = new MensajeriaRepositorio(mongo.db);
+  void repositorioMensajeria
+    .crearIndices()
+    .catch(() => logger.error({ evento: 'mensajeria_indices' }, 'No se pudieron crear los índices de mensajería.'));
+  const eventosMensajeria = new Observable<EventoMensajeria>(() =>
+    logger.error({ evento: 'mensajeria_aviso' }, 'No se pudo entregar un aviso de mensajería. El mensaje se conserva.'),
+  );
+  const mensajeria = new MensajeriaServicio(
+    repositorioMensajeria,
+    new UsuariosChatRepositorio(db),
+    eventosMensajeria,
+    config.MENSAJERIA_MAX_CARACTERES,
+  );
+  const desconectarMensajeria = conectarMensajeria(eventosMensajeria, new MensajeriaObservador(tiempoReal, pushAndroid));
+  servidor.once('close', desconectarMensajeria);
+  process.once('SIGTERM', desconectarMensajeria);
+  process.once('SIGINT', desconectarMensajeria);
 
   const contexto: Contexto = {
     config,
+    mensajeria,
     logger,
     db,
     redis,
@@ -119,6 +161,7 @@ function iniciar(): void {
     notificaciones,
     pushAndroid,
     eventosActividades: crearEventosDeActividades(logger),
+    eventosAmigos: crearEventosDeAmigos(logger),
   };
   const desconectarActividades = conectarActualizacionesDeActividades(contexto.eventosActividades, tiempoReal);
   servidor.once('close', desconectarActividades);
@@ -131,6 +174,14 @@ function iniciar(): void {
     actividades: new ActividadesRepositorio(db),
     // CU11 paso 9: avisa al organizador por el CU40
     notificador: contexto.notificaciones,
+  });
+  // CU06: avisos de solicitudes de amistad y actualización en vivo de Amigos
+  conectarSuscripcionesDeAmigos(contexto.eventosAmigos, {
+    usuarios: new UsuariosRepositorio(db),
+    solicitudes: new AmigosRepositorio(db),
+    notificador: contexto.notificaciones,
+    avisador: tiempoReal,
+    logger,
   });
 
   // CU41: tareas programadas de inicio (cada 10 minutos) y archivado (23:55) de actividades.

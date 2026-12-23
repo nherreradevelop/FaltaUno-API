@@ -101,6 +101,12 @@ export class NotificacionesRepositorio {
     await this.coleccion.updateMany({ usuarioId, leida: false, creadaEn: { $lte: hasta } }, { $set: { leida: true } });
   }
 
+  /** Borra la notificación del usuario con esa clave de entrega. Devuelve su id, o null si ya no estaba. */
+  async eliminarPorClave(usuarioId: string, claveEntrega: string): Promise<string | null> {
+    const eliminada = await this.coleccion.findOneAndDelete({ usuarioId, claveEntrega }, { projection: { _id: 1 } });
+    return eliminada ? eliminada._id.toHexString() : null;
+  }
+
   async crear(usuarioId: string, datos: DatosNotificacionNueva, creadaEn: Date): Promise<Notificacion> {
     const documento: DocumentoNotificacion = {
       _id: new ObjectId(),

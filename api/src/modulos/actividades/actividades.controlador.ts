@@ -6,6 +6,7 @@ import {
   DEPARTAMENTOS,
   esquemaBusqueda,
   esquemaBusquedaUbicacion,
+  esquemaCambiarSilencio,
   esquemaClaveIdempotencia,
   esquemaConsultaLugar,
   esquemaConsultaPunto,
@@ -22,10 +23,11 @@ import { actividadNoDisponible, type ActividadesServicio } from './actividades.s
 import type { CrearActividadServicio } from './crear-actividad.servicio';
 import type { RemoverParticipanteServicio } from './remover-participante.servicio';
 import type { UnirseActividadServicio } from './unirse-actividad.servicio';
+import type { SilenciarActividadServicio } from './silenciar-actividad.servicio';
 import type { PronosticoServicio } from '../pronostico/pronostico.servicio';
 
 /**
- * HTTP ↔ servicios de actividades: búsqueda y detalle (CU08, CU09), alta (CU10), incorporación (CU11) y remoción (CU31).
+ * HTTP ↔ servicios de actividades: búsqueda y detalle (CU08, CU09), alta (CU10), incorporación (CU11), silencio (CU20) y remoción (CU31).
  * En todas las rutas, requiereSesion ya completó req.usuarioId.
  */
 export class ActividadesControlador {
@@ -33,6 +35,7 @@ export class ActividadesControlador {
     private readonly servicio: ActividadesServicio,
     private readonly creacion: CrearActividadServicio,
     private readonly incorporacion: UnirseActividadServicio,
+    private readonly silencio: SilenciarActividadServicio,
     private readonly remocion: RemoverParticipanteServicio,
     private readonly pronostico?: Pick<PronosticoServicio, 'obtenerParaActividad'>,
   ) {}
@@ -119,6 +122,13 @@ export class ActividadesControlador {
     const actividadId = leerIdDeActividad(req);
     const datos = validar(esquemaUnirseActividad, req.body);
     res.status(201).json(await this.incorporacion.unirse(req.usuarioId!, actividadId, datos));
+  };
+
+  /** PUT /api/actividades/:id/silencio – CU20 FP (silenciada: true) y A1 (silenciada: false). */
+  cambiarSilencio = async (req: Request, res: Response): Promise<void> => {
+    const actividadId = leerIdDeActividad(req);
+    const { silenciada } = validar(esquemaCambiarSilencio, req.body);
+    res.json(await this.silencio.cambiarSilencio(req.usuarioId!, actividadId, silenciada));
   };
 
   /** DELETE /api/actividades/:id/participantes/:usuarioId – CU31. Cuerpo opcional: { "motivo": "..." }. */

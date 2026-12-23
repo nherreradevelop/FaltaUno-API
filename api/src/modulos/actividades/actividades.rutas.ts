@@ -13,12 +13,13 @@ import { PronosticoServicio } from '../pronostico/pronostico.servicio';
 import { crearDestinoProvisional } from './destino-provisional';
 import { RemoverParticipanteServicio } from './remover-participante.servicio';
 import { UnirseActividadServicio } from './unirse-actividad.servicio';
+import { SilenciarActividadServicio } from './silenciar-actividad.servicio';
 import { IdempotenciaRepositorio } from './idempotencia.repositorio';
 import { crearEstadosActividadesServicio } from '../estados-actividades/crear-estados-actividades';
 
 /**
  * Endpoints de actividades, montados en /api/actividades.
- * Todos requieren sesión (CU08 ER3, CU09 precondición 1 y RN6, CU10, CU11 RN1 y ER2, CU31 precondición 1): sin sesión responden 401 y el cliente lleva al login.
+ * Todos requieren sesión (CU08 ER3, CU09 precondición 1 y RN6, CU10, CU11 RN1 y ER2, CU20 E1, CU31 precondición 1): sin sesión responden 401 y el cliente lleva al login.
  */
 export function crearRutasActividades(contexto: Contexto): Router {
   const { config } = contexto;
@@ -63,13 +64,14 @@ export function crearRutasActividades(contexto: Contexto): Router {
     logger: contexto.logger,
     estados,
   });
+  const silencio = new SilenciarActividadServicio({ actividades: repositorio });
   const remocion = new RemoverParticipanteServicio({
     transaccion: enTransaccionDeActividades,
     eventos: contexto.eventosActividades,
     logger: contexto.logger,
     estados,
   });
-  const controlador = new ActividadesControlador(servicio, creacion, incorporacion, remocion, pronostico);
+  const controlador = new ActividadesControlador(servicio, creacion, incorporacion, silencio, remocion, pronostico);
   const limiteMapas = limitarIntentos(contexto.redis, 'mapas', {
     maximo: config.LIMITE_MAPAS_SOLICITUDES_MINUTO,
     ventanaEnMinutos: 1,
@@ -92,6 +94,7 @@ export function crearRutasActividades(contexto: Contexto): Router {
   rutas.get('/:id/pronostico', controlador.pronosticoDeActividad); // CU15
   // CU11: limiteMapas porque el punto de partida opcional se valida con Google
   rutas.post('/:id/participantes', limiteMapas, controlador.unirse);
+  rutas.put('/:id/silencio', controlador.cambiarSilencio); // CU20
   rutas.delete('/:id/participantes/:usuarioId', controlador.removerParticipante); // CU31
   return rutas;
 }

@@ -160,6 +160,8 @@ export interface DetalleDeActividad {
   /** null si todavía no hay información ambiental. */
   pronostico: PronosticoDeActividad | null;
   participaElUsuario: boolean;
+  /** CU20 FP paso 2: si el usuario silenció la actividad; null si no participa. */
+  silenciadaPorElUsuario: boolean | null;
 }
 
 /** CU09 A1: un participante con los invitados externos que trae. */
@@ -212,6 +214,7 @@ interface FilaDetalle {
   pronostico_interpretacion_disponible: boolean | null;
   pronostico_fecha_generacion: Date | null;
   participa: boolean;
+  silenciada: boolean | null;
 }
 
 interface FilaParticipante {
@@ -381,7 +384,8 @@ export class ActividadesRepositorio {
                 + (SELECT count(*) FROM invitado_externo ie
                    JOIN participacion p ON p.id = ie.participacion_id
                    WHERE p.actividad_id = a.id) AS cupos_ocupados,
-              EXISTS (SELECT 1 FROM participacion p WHERE p.actividad_id = a.id AND p.usuario_id = $2) AS participa
+              EXISTS (SELECT 1 FROM participacion p WHERE p.actividad_id = a.id AND p.usuario_id = $2) AS participa,
+              (SELECT p.silenciada FROM participacion p WHERE p.actividad_id = a.id AND p.usuario_id = $2) AS silenciada
        FROM actividad a
        JOIN deporte d ON d.id = a.deporte_id
        LEFT JOIN usuario o ON o.id = a.organizador_id AND o.estado = 'activo'
@@ -672,15 +676,10 @@ export class ActividadesRepositorio {
    * Devuelve null si la actividad o la cuenta del participante ya no existen.
    */
   async buscarDatosDelAviso(actividadId: string, usuarioId: string): Promise<DatosDelAviso | null> {
-    const resultado = await this.db.query<{
-      nombre_actividad: string;
-      nombre_participante: string;
-      organizador_silencio: boolean | null;
-    }>(
-      `SELECT a.nombre AS nombre_actividad, u.nombre AS nombre_participante, org.silenciada AS organizador_silencio
+    const resultado = await this.db.query<{ nombre_actividad: string; nombre_participante: string }>(
+      `SELECT a.nombre AS nombre_actividad, u.nombre AS nombre_participante
        FROM actividad a
        JOIN usuario u ON u.id = $2 AND u.estado = 'activo'
-       LEFT JOIN participacion org ON org.actividad_id = a.id AND org.es_organizador
        WHERE a.id = $1`,
       [actividadId, usuarioId],
     );
@@ -691,8 +690,28 @@ export class ActividadesRepositorio {
     return {
       nombreActividad: fila.nombre_actividad,
       nombreParticipante: fila.nombre_participante,
-      organizadorSilencio: fila.organizador_silencio ?? false,
     };
+  }
+
+  /**
+   * CU20 FP paso 5 y A1 paso 3 (RN1): guarda el silencio solo para este usuario y esta actividad.
+   * Fija el valor en lugar de alternarlo (RN7). Devuelve false si el usuario ya no participa.
+   */
+  async cambiarSilencio(actividadId: string, usuarioId: string, silenciada: boolean): Promise<boolean> {
+    const resultado = await this.db.query(
+      `UPDATE participacion SET silenciada = $3 WHERE actividad_id = $1 AND usuario_id = $2`,
+      [actividadId, usuarioId, silenciada],
+    );
+    return resultado.rowCount === 1;
+  }
+
+  /** CU20 RN2 y RN3: se consulta antes de despachar cada aviso originado por la actividad. Usa uk_participacion. */
+  async estaSilenciada(usuarioId: string, actividadId: string): Promise<boolean> {
+    const resultado = await this.db.query<{ silenciada: boolean }>(
+      `SELECT silenciada FROM participacion WHERE actividad_id = $1 AND usuario_id = $2`,
+      [actividadId, usuarioId],
+    );
+    return resultado.rows[0]?.silenciada ?? false;
   }
 
   /** CU11 FP paso 7: registra la participación y sus invitados externos (RN5). Va dentro de la transacción. */
@@ -790,11 +809,10 @@ interface FilaParaRemocion extends FilaParaIncorporacion {
   cantidad_invitados: string; // count() devuelve bigint, que pg entrega como texto
 }
 
-/** CU11 paso 9: nombres para el texto del aviso y si el organizador silenció la actividad (RN14, CU20). */
+/** CU11 paso 9: nombres para el texto del aviso. El silencio (RN14) lo aplica NotificacionesServicio (CU20 RN2). */
 export interface DatosDelAviso {
   nombreActividad: string;
   nombreParticipante: string;
-  organizadorSilencio: boolean;
 }
 
 /** CU11: la actividad bloqueada, con sus cupos actuales y si el usuario ya forma parte. */
@@ -912,6 +930,7 @@ function aDetalleDeActividad(fila: FilaDetalle): DetalleDeActividad {
     organizador: aOrganizador(fila),
     pronostico: aPronostico(fila),
     participaElUsuario: fila.participa,
+    silenciadaPorElUsuario: fila.silenciada,
   };
 }
 

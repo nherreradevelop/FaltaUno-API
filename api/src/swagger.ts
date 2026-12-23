@@ -1,5 +1,7 @@
 import { esquemasSwaggerPagos, rutasSwaggerPagos } from './modulos/pagos/pagos.swagger';
+import { rutasSwaggerMensajeria } from './modulos/mensajeria/mensajeria.swagger';
 import {
+  operacionSilencioActividad,
   operacionRemoverParticipante,
   operacionUnirseActividad,
   rutasSwaggerActividades,
@@ -7,6 +9,7 @@ import {
 import { esquemasSwaggerGastos, rutasSwaggerGastos } from './modulos/gastos/gastos.swagger';
 import { esquemaSwaggerNotificacion, rutasSwaggerNotificaciones } from './modulos/notificaciones/notificaciones.swagger';
 import { rutasSwaggerValoraciones } from './modulos/valoraciones/valoraciones.swagger';
+import { esquemaSwaggerAmistadEnPerfil, rutasSwaggerAmigos } from './modulos/amigos/amigos.swagger';
 
 /**
  * Documentación OpenAPI de la API (Plan de calidad - SQA). Se ve en http://localhost:3000/api/docs.
@@ -95,6 +98,7 @@ export const documentoSwagger = {
               'Solo en el perfil de otro usuario (A1): cantidad de actividades archivadas o canceladas en las que participó.',
           },
           esPropio: { type: 'boolean', description: 'RN2: el cliente muestra "Editar perfil" solo si es true.' },
+          amistad: esquemaSwaggerAmistadEnPerfil,
         },
       },
       Historial: {
@@ -244,6 +248,11 @@ export const documentoSwagger = {
               ],
             },
           },
+          silenciada: {
+            type: 'boolean',
+            nullable: true,
+            description: 'CU20 FP paso 2: si el usuario silenció la actividad; null si no participa.',
+          },
         },
       },
       Participantes: {
@@ -346,11 +355,13 @@ export const documentoSwagger = {
     },
   },
   paths: {
+    ...rutasSwaggerMensajeria,
     ...rutasSwaggerGastos,
     ...rutasSwaggerPagos,
     ...rutasSwaggerActividades,
     ...rutasSwaggerNotificaciones,
     ...rutasSwaggerValoraciones,
+    ...rutasSwaggerAmigos,
     '/auth/login': {
       post: {
         tags: ['Autenticación'],
@@ -515,6 +526,9 @@ export const documentoSwagger = {
         },
       },
       post: operacionUnirseActividad, // CU11
+    },
+    '/actividades/{id}/silencio': {
+      put: operacionSilencioActividad, // CU20
     },
     '/actividades/{id}/participantes/{usuarioId}': {
       delete: operacionRemoverParticipante, // CU31

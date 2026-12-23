@@ -1,9 +1,11 @@
 import { crearRutasPagos } from './modulos/pagos/pagos.rutas';
+import { crearRutasMensajeria } from './modulos/mensajeria/mensajeria.rutas';
 import express, { type Express } from 'express';
 import swaggerUi from 'swagger-ui-express';
 import { crearManejadorErrores } from './comun/middlewares/manejadorErrores';
 import type { Contexto } from './contexto';
 import { crearRutasActividades } from './modulos/actividades/actividades.rutas';
+import { crearRutasAmigos } from './modulos/amigos/amigos.rutas';
 import { crearRutasAuth } from './modulos/auth/auth.rutas';
 import { crearRutasDeportes } from './modulos/deportes/deportes.rutas';
 import { crearRutasNotificaciones } from './modulos/notificaciones/notificaciones.rutas';
@@ -31,6 +33,8 @@ export function crearApp(contexto: Contexto): Express {
   app.use('/api/actividades/:actividadId', crearRutasPagos(contexto));
   app.use('/api/deportes', crearRutasDeportes(contexto));
   app.use('/api/notificaciones', crearRutasNotificaciones(contexto));
+  app.use('/api/amigos', crearRutasAmigos(contexto));
+  app.use('/api/conversaciones', crearRutasMensajeria(contexto));
 
   app.use(crearManejadorErrores(contexto.logger));
   return app;

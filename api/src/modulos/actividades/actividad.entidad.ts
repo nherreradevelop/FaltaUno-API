@@ -228,6 +228,11 @@ export class Actividad {
     return opciones.filter((opcion) => this.correspondeOpcion(opcion, rol));
   }
 
+  /** CU20 paso 4 y A1 paso 2: la misma matriz del detalle decide si se puede cambiar el silencio. */
+  permiteSilenciar(rol: RolEnActividad): boolean {
+    return this.correspondeOpcion('silenciar', rol);
+  }
+
   private correspondeOpcion(opcion: OpcionDeActividad, rol: RolEnActividad): boolean {
     const regla = REGLAS_DE_OPCIONES[opcion];
     const rolPermitido = regla.roles.includes(rol);

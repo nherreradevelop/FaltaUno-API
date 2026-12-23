@@ -1,0 +1,19 @@
+{
+  "fecha": "2026-12-22",
+  "entorno": "API Docker local, Firebase real y emulador Android API 37",
+  "causa": "La credencial de Firebase existente no estaba montada dentro del contenedor de API.",
+  "correccion": "Montaje de solo lectura y FCM_CREDENCIALES_ARCHIVO en docker-compose.override.yml; recreación de la API.",
+  "verificaciones": {
+    "configuracionComposeValida": true,
+    "credencialAccesibleDentroDelContenedor": true,
+    "instalacionRegistrada": true,
+    "sesionDelDispositivoVigente": true,
+    "entregaDeColaFinalizada": true,
+    "permisoNotificacionesAndroidConcedido": true,
+    "notificacionRealVisibleEnBandejaAndroid": true,
+    "textoVisible": "Recibiste un mensaje nuevo.",
+    "contenidoPrivadoIncluidoEnPush": false,
+    "nuevoMensajeCreadoParaLaPrueba": false
+  },
+  "nota": "Se reintentó un aviso pendiente de un mensaje de prueba previamente autorizado. No se completó la prueba de toque en esta ejecución porque se detectó interacción manual en el emulador. La navegación al chat está cubierta por las pruebas de datos push de mobile."
+}

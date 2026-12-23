@@ -27,7 +27,10 @@ export const esquemaSwaggerNotificacion = {
       type: 'object',
       nullable: true,
       description: 'Pantalla a la que lleva (FP paso 7).',
-      properties: { tipo: { type: 'string', enum: ['actividad', 'usuario'] }, id: { type: 'string' } },
+      properties: {
+        tipo: { type: 'string', enum: ['actividad', 'usuario', 'solicitudesAmistad'] },
+        id: { type: 'string', description: 'No viene con solicitudesAmistad (CU06 v2).' },
+      },
     },
     leida: { type: 'boolean' },
     creadaEn: { type: 'string', format: 'date-time' },
@@ -50,7 +53,7 @@ export const rutasSwaggerNotificaciones = {
               required: ['token', 'plataforma'],
               properties: {
                 token: { type: 'string', minLength: 1, maxLength: 4096 },
-                plataforma: { type: 'string', enum: ['android'] },
+                plataforma: { type: 'string', enum: ['android', 'ios'] },
               },
             },
           },

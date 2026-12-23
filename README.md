@@ -13,6 +13,8 @@ Proyecto final de la carrera Analista en Tecnologías de la Información (Univer
 
 Para trabajar en la web o en la app hay que tener levantados los servicios de este repositorio (`docker compose up -d`) y la API.
 
+CU07: [diseño, decisiones acordadas, configuración y pruebas de mensajería privada](docs/cu07/README.md).
+
 ## Estructura
 
 ```

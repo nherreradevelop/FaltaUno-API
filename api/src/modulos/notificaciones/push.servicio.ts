@@ -3,6 +3,7 @@ import { ErrorPush, type EmisorPush } from '../../infra/fcm';
 import type { Logger } from '../../infra/logger';
 import type { SesionesRepositorio } from '../auth/sesiones.repositorio';
 import type { EntregaPush, PushRepositorio } from './push.repositorio';
+import { avisoSilenciado, type ConsultaDeSilencio } from './silencio-de-actividad';
 
 export function hashSesionPush(token: string): string {
   return createHash('sha256').update(token).digest('hex');
@@ -23,6 +24,8 @@ export class PushServicio {
     private readonly sesiones: Pick<SesionesRepositorio, 'buscarUsuarioIdPorHash'>,
     private readonly emisor: EmisorPush,
     private readonly logger: Pick<Logger, 'warn' | 'error'>,
+    /** CU20 RN3: se vuelve a consultar antes de enviar los avisos que ya estaban en cola. */
+    private readonly silencios?: ConsultaDeSilencio,
   ) {}
 
   async registrar(usuarioId: string, sesion: string, instalacionId: string, token: string): Promise<void> {
@@ -79,6 +82,11 @@ export class PushServicio {
         dispositivo.sesionHash !== entrega.sesionHash ||
         (await this.sesiones.buscarUsuarioIdPorHash(entrega.sesionHash)) !== entrega.usuarioId
       ) {
+        await this.repositorio.finalizar(entrega);
+        return;
+      }
+      // CU20 RN3: la actividad se silenció después de encolar el aviso; se descarta sin enviarlo
+      if (await avisoSilenciado(this.silencios, entrega.usuarioId, entrega.notificacion.destino)) {
         await this.repositorio.finalizar(entrega);
         return;
       }

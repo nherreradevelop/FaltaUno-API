@@ -1,4 +1,16 @@
 import type { Logger } from './infra/logger';
+import type { EventoMensajeria } from './modulos/mensajeria/mensajeria.eventos';
+import type { MensajeriaObservador } from './modulos/mensajeria/mensajeria.observador';
+
+/** CU07: observadores independientes; una falla push no impide la actualización de las pantallas. */
+export function conectarMensajeria(eventos: Observable<EventoMensajeria>, observador: MensajeriaObservador): () => void {
+  const vivo = eventos.suscribir((evento) => observador.actualizar(evento));
+  const push = eventos.suscribir((evento) => observador.notificarPush(evento));
+  return () => {
+    vivo();
+    push();
+  };
+}
 import type { TiempoReal } from './infra/tiempo-real';
 import type { EventosDeActividades, ParticipanteRemovido, ParticipanteUnido } from './modulos/actividades/actividades.eventos';
 import type { ActividadesRepositorio } from './modulos/actividades/actividades.repositorio';
@@ -13,6 +25,10 @@ import type { FinanzasTiempoRealObservador } from './modulos/gastos/finanzas-tie
 import { crearAvisoDeArchivado, type NotificadorDeArchivado } from './modulos/estados-actividades/aviso-de-archivado';
 import type { NotificacionCreada } from './modulos/notificaciones/notificaciones.eventos';
 import type { PushServicio } from './modulos/notificaciones/push.servicio';
+import { EVENTO_AMIGOS_ACTUALIZADOS, type EventosDeAmigos } from './modulos/amigos/amigos.eventos';
+import type { AmigosRepositorio } from './modulos/amigos/amigos.repositorio';
+import { crearAvisosDeAmistad, type NotificadorDeAmistad } from './modulos/amigos/avisos-de-amistad';
+import type { UsuariosRepositorio } from './modulos/usuarios/usuarios.repositorio';
 
 /** CU40 Android: los envíos se encolan después de guardar el aviso, fuera de las operaciones de dominio. */
 export function conectarPushAndroid(eventos: Observable<NotificacionCreada>, push: Pick<PushServicio, 'encolar'>): () => void {
@@ -147,4 +163,36 @@ export function conectarSuscripcionesDeGastos(
     desuscribirNotificaciones();
     clearInterval(temporizador);
   };
+}
+
+/** Lo que necesitan los observadores de CU06. */
+interface DependenciasSuscripcionesDeAmigos {
+  usuarios: Pick<UsuariosRepositorio, 'buscarPorId'>;
+  solicitudes: Pick<AmigosRepositorio, 'buscarPorId'>;
+  notificador: NotificadorDeAmistad;
+  avisador: Pick<TiempoReal, 'emitirAUsuario'>;
+  logger: Pick<Logger, 'warn' | 'error'>;
+}
+
+/**
+ * CU06: avisos del CU40 (FP paso 5, A1 paso 6 y retiro en A4 v3) y actualización en vivo de la pantalla Amigos y su indicador
+ * en los dispositivos del otro usuario. Devuelve la función que desuscribe todo.
+ */
+export function conectarSuscripcionesDeAmigos(
+  eventos: EventosDeAmigos,
+  dependencias: DependenciasSuscripcionesDeAmigos,
+): () => void {
+  const { usuarios, solicitudes, notificador, avisador, logger } = dependencias;
+  const avisos = crearAvisosDeAmistad({ usuarios, solicitudes, notificador, logger });
+
+  const desuscripciones = [
+    eventos.solicitudEnviada.suscribir(avisos.alEnviarSolicitud),
+    eventos.solicitudAceptada.suscribir(avisos.alAceptarSolicitud),
+    eventos.solicitudCancelada.suscribir(avisos.alCancelarSolicitud),
+    // Sin datos: cada cliente vuelve a consultar con su sesión (igual que actividades:actualizadas)
+    eventos.amistadCambiada.suscribir(({ otroUsuarioId }) =>
+      avisador.emitirAUsuario(otroUsuarioId, EVENTO_AMIGOS_ACTUALIZADOS, {}),
+    ),
+  ];
+  return () => desuscripciones.forEach((desuscribir) => desuscribir());
 }

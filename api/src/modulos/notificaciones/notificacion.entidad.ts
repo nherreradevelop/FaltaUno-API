@@ -1,13 +1,14 @@
 /**
  * Avisos que generan los demás casos de uso (CU40 RN1). Cada tipo lo crea su caso de uso cuando exista:
- * Pendiente: CU06, CU12, CU13, CU17, CU21, CU29, CU32, CU36 y CU38.
+ * Pendiente: CU12, CU13, CU17, CU21, CU29, CU32, CU36 y CU38.
  */
 export const TIPOS_NOTIFICACION = [
+  'mensajePrivado', // CU07: solo transporte push; nunca se persiste en la campana.
   'gastoRegistrado', // CU23 – Pagador y usuarios del reparto
   'gastoEditado', // CU24 – Solo pagador y reparto nuevos, según alcance acordado
   'gastoEliminado', // CU25 – Personas involucradas en el gasto eliminado
-  'solicitudAmistadRecibida', // Pendiente: CU06 – Gestionar lista de amigos
-  'solicitudAmistadAceptada', // Pendiente: CU06
+  'solicitudAmistadRecibida', // CU06 FP paso 5 – Gestionar lista de amigos
+  'solicitudAmistadAceptada', // CU06 A1 paso 6
   'invitacionRecibida', // Pendiente: CU17 – Invitar a una actividad
   'participanteUnido', // CU11 – Unirse a una actividad (aviso al organizador)
   'participanteAbandono', // Pendiente: CU12 – Abandonar una actividad (aviso al organizador)
@@ -23,7 +24,12 @@ export const TIPOS_NOTIFICACION = [
 export type TipoNotificacion = (typeof TIPOS_NOTIFICACION)[number];
 
 /** A dónde lleva la notificación al seleccionarla (CU40 FP paso 7). Solo destinos que ya tienen pantalla. */
-export type DestinoNotificacion = { tipo: 'actividad'; id: string } | { tipo: 'usuario'; id: string };
+export type DestinoNotificacion =
+  | { tipo: 'actividad'; id: string }
+  | { tipo: 'usuario'; id: string }
+  | { tipo: 'conversacion'; id: string }
+  /** CU06 v2: pestaña de solicitudes de amistad recibidas de la pantalla Amigos. */
+  | { tipo: 'solicitudesAmistad' };
 
 /** CU40: un aviso para un usuario. Se guarda en MongoDB (RN8). */
 export class Notificacion {

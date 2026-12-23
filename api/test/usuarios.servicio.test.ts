@@ -11,6 +11,7 @@ import {
   UsuariosEnMemoria,
   ValoracionesEnMemoria,
 } from './dobles';
+import { AmigosEnMemoria, crearAmistadGuardada } from './dobles-amigos';
 
 const ANA = 'usuario-1';
 const BRUNO = 'usuario-2';
@@ -24,6 +25,7 @@ function crearServicio(cambios: Partial<DependenciasUsuarios> = {}) {
     deportes: new DeportesEnMemoria({ [ANA]: [crearDeporte(1, 'Surf')], [BRUNO]: [crearDeporte(3, 'Ciclismo')] }),
     valoraciones: new ValoracionesEnMemoria({ [BRUNO]: [5, 5, 4] }),
     actividades: new ActividadesEnMemoria({ [BRUNO]: crearHistorial(3) }),
+    amigos: new AmigosEnMemoria(),
     ...cambios,
   };
   return new UsuariosServicio(dependencias);
@@ -97,9 +99,36 @@ describe('CU04 – Visualizar perfil de usuario', () => {
       valoracionPromedio: 4.67,
       cantidadActividades: 3,
       esPropio: false,
+      amistad: { relacion: 'ninguna', solicitudId: null },
     });
     expect(perfil).not.toHaveProperty('email');
     expect(perfil).not.toHaveProperty('cantidadValoraciones');
+  });
+
+  describe('v2 (CU06): relación de amistad con el usuario del perfil', () => {
+    const conVinculo = (cambios: Parameters<typeof crearAmistadGuardada>[0]) =>
+      crearServicio({
+        amigos: new AmigosEnMemoria([crearAmistadGuardada({ solicitanteId: ANA, destinatarioId: BRUNO, ...cambios })]),
+      });
+
+    it('si Ana le envió una solicitud a Bruno, Ana ve solicitudEnviada con el id para poder cancelarla', async () => {
+      const perfil = await conVinculo({}).obtenerPerfil(ANA, BRUNO);
+      expect(perfil).toMatchObject({ amistad: { relacion: 'solicitudEnviada', solicitudId: 'solicitud-existente' } });
+    });
+
+    it('si Bruno le envió una solicitud a Ana, Ana ve solicitudRecibida con el id para poder aceptarla', async () => {
+      const perfil = await conVinculo({ solicitanteId: BRUNO, destinatarioId: ANA }).obtenerPerfil(ANA, BRUNO);
+      expect(perfil).toMatchObject({ amistad: { relacion: 'solicitudRecibida', solicitudId: 'solicitud-existente' } });
+    });
+
+    it('si son amigos, ve amigos y sin solicitud pendiente', async () => {
+      const perfil = await conVinculo({ estado: 'aceptada', fechaRespuesta: new Date() }).obtenerPerfil(ANA, BRUNO);
+      expect(perfil).toMatchObject({ amistad: { relacion: 'amigos', solicitudId: null } });
+    });
+
+    it('el perfil propio no trae la relación', async () => {
+      await expect(conVinculo({}).obtenerPerfil(ANA, ANA)).resolves.not.toHaveProperty('amistad');
+    });
   });
 
   it('A1: sin actividades terminadas, la cantidad es 0', async () => {

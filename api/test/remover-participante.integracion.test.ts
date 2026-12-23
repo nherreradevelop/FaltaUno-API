@@ -11,6 +11,7 @@ import { leerConfig } from '../src/config/env';
 import { logger } from '../src/infra/logger';
 import { VerificadorGoogle } from '../src/infra/oauth';
 import { crearEventosDeActividades, type ParticipanteRemovido } from '../src/modulos/actividades/actividades.eventos';
+import { crearEventosDeAmigos } from '../src/modulos/amigos/amigos.eventos';
 import { SesionesRepositorio } from '../src/modulos/auth/sesiones.repositorio';
 import type { NotificacionesServicio } from '../src/modulos/notificaciones/notificaciones.servicio';
 
@@ -99,6 +100,7 @@ integracion('CU31 HTTP + PostgreSQL + Redis reales', () => {
       verificadorGoogle: new VerificadorGoogle([], logger),
       notificaciones: {} as NotificacionesServicio,
       eventosActividades,
+      eventosAmigos: crearEventosDeAmigos(logger),
     });
     servidor = await new Promise<Server>((resolve) => {
       const activo = app.listen(0, '127.0.0.1', () => resolve(activo));

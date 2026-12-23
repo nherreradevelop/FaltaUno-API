@@ -1,5 +1,7 @@
 import { errores } from '../../comun/errores';
 import type { ActividadesRepositorio } from '../actividades/actividades.repositorio';
+import { aAmistadEnPerfilDto } from '../amigos/amigos.dto';
+import type { AmigosRepositorio } from '../amigos/amigos.repositorio';
 import { aUsuarioSesionDto, type UsuarioSesionDto } from '../auth/auth.dto';
 import type { DeportesRepositorio } from '../deportes/deportes.repositorio';
 import type { ValoracionesRepositorio } from '../valoraciones/valoraciones.repositorio';
@@ -20,6 +22,7 @@ export interface DependenciasUsuarios {
   deportes: Pick<DeportesRepositorio, 'buscarActivosDeUsuario'>;
   valoraciones: Pick<ValoracionesRepositorio, 'resumenRecibido'>;
   actividades: Pick<ActividadesRepositorio, 'buscarHistorialDeParticipante' | 'contarHistorialDeParticipante'>;
+  amigos: Pick<AmigosRepositorio, 'buscarEntre'>;
 }
 
 /** La sesión puede seguir viva en Redis aunque la cuenta ya no esté activa: el cliente cierra la sesión local. */
@@ -59,7 +62,7 @@ export class UsuariosServicio {
       throw perfilNoDisponible(); // CU04 E1
     }
 
-    return this.armarPerfil(usuario, esPropio);
+    return this.armarPerfil(usuario, esPropio, idSolicitante);
   }
 
   /** CU04 FP paso 2: historial de actividades del propio usuario, de a TAMANO_PAGINA_HISTORIAL. */
@@ -73,8 +76,8 @@ export class UsuariosServicio {
   }
 
   /** Las consultas son independientes: se hacen en paralelo. */
-  private async armarPerfil(usuario: Usuario, esPropio: boolean): Promise<PerfilDto> {
-    const { deportes, valoraciones, actividades } = this.dependencias;
+  private async armarPerfil(usuario: Usuario, esPropio: boolean, idSolicitante: string): Promise<PerfilDto> {
+    const { deportes, valoraciones, actividades, amigos } = this.dependencias;
 
     if (esPropio) {
       const [deportesDelUsuario, resumenDeValoraciones] = await Promise.all([
@@ -85,11 +88,13 @@ export class UsuariosServicio {
     }
 
     // CU04 A1: en el perfil público se muestra cuántas actividades tiene, no cuáles
-    const [deportesDelUsuario, resumenDeValoraciones, cantidadActividades] = await Promise.all([
+    const [deportesDelUsuario, resumenDeValoraciones, cantidadActividades, amistad] = await Promise.all([
       deportes.buscarActivosDeUsuario(usuario.id),
       valoraciones.resumenRecibido(usuario.id), // CU04 RN3
       actividades.contarHistorialDeParticipante(usuario.id),
+      amigos.buscarEntre(idSolicitante, usuario.id), // CU04 v2: opción de amistad que corresponde (CU06)
     ]);
-    return aPerfilPublicoDto(usuario, deportesDelUsuario, resumenDeValoraciones, cantidadActividades);
+    const amistadEnPerfil = aAmistadEnPerfilDto(amistad, idSolicitante);
+    return aPerfilPublicoDto(usuario, deportesDelUsuario, resumenDeValoraciones, cantidadActividades, amistadEnPerfil);
   }
 }

@@ -306,6 +306,8 @@ export interface DetalleActividadDto {
   pronostico: PronosticoDto | null;
   miRol: RolEnActividad;
   opciones: OpcionDeActividad[];
+  /** CU20 FP paso 2: si el usuario silenció la actividad; null si no participa. */
+  silenciada: boolean | null;
 }
 
 export interface ParticipanteDto {
@@ -345,6 +347,7 @@ export function aDetalleActividadDto(detalle: DetalleDeActividad, usuarioId: str
     pronostico: pronostico === null ? null : aPronosticoDto(pronostico, actividad.deporte.nombre),
     miRol: rol,
     opciones: actividad.opcionesPara(rol),
+    silenciada: detalle.silenciadaPorElUsuario,
   };
 }
 
@@ -553,4 +556,12 @@ export function aActividadCreada(
     costoPorPersonaCentavos:
       datos.costoEstimadoCentavos === null ? null : Math.round(datos.costoEstimadoCentavos / cantidadParticipantes),
   };
+}
+
+/** CU20: true silencia (FP) y false reactiva (A1). Se fija el valor, no se alterna (RN7). */
+export const esquemaCambiarSilencio = z.object({ silenciada: z.boolean() }).strict();
+
+/** CU20 FP paso 7 y A1 paso 4: la preferencia que quedó guardada. */
+export interface SilencioDto {
+  silenciada: boolean;
 }

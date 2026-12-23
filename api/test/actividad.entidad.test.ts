@@ -3,6 +3,7 @@ import {
   NuevaActividad,
   type EstadoActividad,
   type OpcionDeActividad,
+  type RolEnActividad,
 } from '../src/modulos/actividades/actividad.entidad';
 import { esquemaCrearActividad } from '../src/modulos/actividades/actividades.dto';
 import { aCentesimos } from '../src/modulos/actividades/actividades.repositorio';
@@ -120,6 +121,19 @@ describe('CU09 – Actividad (entidad)', () => {
     it.each<EstadoActividad>(['programada', 'archivada', 'cancelada'])('en estado %s no se indica', (estado) => {
       expect(actividadEn(estado).fechaLimiteGastos()).toBeNull();
     });
+  });
+});
+
+describe('CU20 – Quién puede silenciar la actividad', () => {
+  it.each<[EstadoActividad, RolEnActividad, boolean]>([
+    ['programada', 'participante', true],
+    ['programada', 'organizador', true],
+    ['iniciada', 'participante', true],
+    ['programada', 'ninguno', false], // E2: no participa
+    ['cancelada', 'participante', false], // E2
+    ['archivada', 'organizador', false], // E2
+  ])('%s, %s → %p', (estado, rol, esperado) => {
+    expect(actividadEn(estado).permiteSilenciar(rol)).toBe(esperado);
   });
 });
 
