@@ -1,4 +1,5 @@
 import { esquemasSwaggerPagos, rutasSwaggerPagos } from './modulos/pagos/pagos.swagger';
+import { rutasSwaggerMensajeria } from './modulos/mensajeria/mensajeria.swagger';
 import {
   operacionSilencioActividad,
   operacionUnirseActividad,
@@ -351,6 +352,7 @@ export const documentoSwagger = {
     },
   },
   paths: {
+    ...rutasSwaggerMensajeria,
     ...rutasSwaggerGastos,
     ...rutasSwaggerPagos,
     ...rutasSwaggerActividades,

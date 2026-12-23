@@ -36,6 +36,7 @@ services:
 
   mongo:
     image: mongo:8
+    entrypoint: ['bash', '/faltauno-mongo/iniciar-replica.sh']
     container_name: faltauno-mongo
     restart: unless-stopped
     environment:
@@ -45,10 +46,15 @@ services:
       - '27017:27017'
     volumes:
       - mongo_data:/data/db
+      - ./infra/mongo:/faltauno-mongo:ro
       # Datos de prueba de MongoDB: se cargan con mongosh desde adentro del contenedor (ver README, CU40)
       - ./db/seeds/mongo:/seeds-mongo:ro
     healthcheck:
-      test: ['CMD', 'mongosh', '--quiet', '--eval', "db.adminCommand('ping')"]
+      test:
+        [
+          'CMD-SHELL',
+          'mongosh --quiet --username "$${MONGO_INITDB_ROOT_USERNAME}" --password "$${MONGO_INITDB_ROOT_PASSWORD}" --authenticationDatabase admin /faltauno-mongo/comprobar-replica.js',
+        ]
       interval: 5s
       timeout: 5s
       retries: 20

@@ -1,4 +1,10 @@
 import { iniciarRetencionPagos } from './modulos/pagos/pagos-retencion';
+import { MensajeriaRepositorio } from './modulos/mensajeria/mensajeria.repositorio';
+import { UsuariosChatRepositorio } from './modulos/mensajeria/usuarios-chat.repositorio';
+import { MensajeriaServicio } from './modulos/mensajeria/mensajeria.servicio';
+import { MensajeriaObservador } from './modulos/mensajeria/mensajeria.observador';
+import type { EventoMensajeria } from './modulos/mensajeria/mensajeria.eventos';
+import { conectarMensajeria } from './suscripciones';
 import { createServer } from 'node:http';
 import { crearApp } from './app';
 import { leerConfig } from './config/env';
@@ -16,6 +22,7 @@ import { NotificacionesRepositorio } from './modulos/notificaciones/notificacion
 import { DIAS_DE_RETENCION, NotificacionesServicio } from './modulos/notificaciones/notificaciones.servicio';
 import { Observable } from './comun/observable';
 import { Fcm } from './infra/fcm';
+import { PushMovil } from './infra/push-movil';
 import { PushRepositorio } from './modulos/notificaciones/push.repositorio';
 import { PushServicio } from './modulos/notificaciones/push.servicio';
 import type { NotificacionCreada } from './modulos/notificaciones/notificaciones.eventos';
@@ -81,12 +88,16 @@ function iniciar(): void {
     silencios,
   );
   let pushAndroid: PushServicio | undefined;
-  if (config.FCM_PROYECTO_ID && config.FCM_CREDENCIALES_ARCHIVO) {
+  {
     const dispositivos = new PushRepositorio(mongo.db);
     pushAndroid = new PushServicio(
       dispositivos,
       sesiones,
-      new Fcm(config.FCM_PROYECTO_ID, config.FCM_CREDENCIALES_ARCHIVO),
+      new PushMovil(
+        config.FCM_PROYECTO_ID && config.FCM_CREDENCIALES_ARCHIVO
+          ? new Fcm(config.FCM_PROYECTO_ID, config.FCM_CREDENCIALES_ARCHIVO)
+          : undefined,
+      ),
       logger,
       silencios,
     );
@@ -114,9 +125,27 @@ function iniciar(): void {
   );
 
   const detenerRetencion = iniciarRetencionPagos(db, logger);
+  const repositorioMensajeria = new MensajeriaRepositorio(mongo.db);
+  void repositorioMensajeria
+    .crearIndices()
+    .catch(() => logger.error({ evento: 'mensajeria_indices' }, 'No se pudieron crear los índices de mensajería.'));
+  const eventosMensajeria = new Observable<EventoMensajeria>(() =>
+    logger.error({ evento: 'mensajeria_aviso' }, 'No se pudo entregar un aviso de mensajería. El mensaje se conserva.'),
+  );
+  const mensajeria = new MensajeriaServicio(
+    repositorioMensajeria,
+    new UsuariosChatRepositorio(db),
+    eventosMensajeria,
+    config.MENSAJERIA_MAX_CARACTERES,
+  );
+  const desconectarMensajeria = conectarMensajeria(eventosMensajeria, new MensajeriaObservador(tiempoReal, pushAndroid));
+  servidor.once('close', desconectarMensajeria);
+  process.once('SIGTERM', desconectarMensajeria);
+  process.once('SIGINT', desconectarMensajeria);
 
   const contexto: Contexto = {
     config,
+    mensajeria,
     logger,
     db,
     redis,

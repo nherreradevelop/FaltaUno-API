@@ -18,6 +18,8 @@ const esquemaEnv = z.object({
   // RNF-26 / CU40 RN8: notificaciones (y más adelante chats y auditoría)
   MONGO_URL: z.string().min(1),
   MONGO_DB: z.string().min(1).default('faltauno'),
+  // CU07 RN4: límite inicial acordado, contado en caracteres Unicode.
+  MENSAJERIA_MAX_CARACTERES: z.coerce.number().int().positive().default(2200),
   // CU40 Android: opcional hasta configurar Firebase. El archivo privado solo existe en el servidor.
   FCM_PROYECTO_ID: z
     .string()

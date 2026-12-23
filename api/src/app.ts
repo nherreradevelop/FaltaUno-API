@@ -1,4 +1,5 @@
 import { crearRutasPagos } from './modulos/pagos/pagos.rutas';
+import { crearRutasMensajeria } from './modulos/mensajeria/mensajeria.rutas';
 import express, { type Express } from 'express';
 import swaggerUi from 'swagger-ui-express';
 import { crearManejadorErrores } from './comun/middlewares/manejadorErrores';
@@ -31,6 +32,7 @@ export function crearApp(contexto: Contexto): Express {
   app.use('/api/actividades/:actividadId', crearRutasPagos(contexto));
   app.use('/api/deportes', crearRutasDeportes(contexto));
   app.use('/api/notificaciones', crearRutasNotificaciones(contexto));
+  app.use('/api/conversaciones', crearRutasMensajeria(contexto));
 
   app.use(crearManejadorErrores(contexto.logger));
   return app;
