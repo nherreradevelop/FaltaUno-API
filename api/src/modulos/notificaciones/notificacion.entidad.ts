@@ -3,6 +3,7 @@
  * Pendiente: CU06, CU12, CU13, CU17, CU21, CU29, CU31, CU32, CU36 y CU38.
  */
 export const TIPOS_NOTIFICACION = [
+  'mensajePrivado', // CU07: solo transporte push; nunca se persiste en la campana.
   'gastoRegistrado', // CU23 – Pagador y usuarios del reparto
   'gastoEditado', // CU24 – Solo pagador y reparto nuevos, según alcance acordado
   'gastoEliminado', // CU25 – Personas involucradas en el gasto eliminado
@@ -23,7 +24,8 @@ export const TIPOS_NOTIFICACION = [
 export type TipoNotificacion = (typeof TIPOS_NOTIFICACION)[number];
 
 /** A dónde lleva la notificación al seleccionarla (CU40 FP paso 7). Solo destinos que ya tienen pantalla. */
-export type DestinoNotificacion = { tipo: 'actividad'; id: string } | { tipo: 'usuario'; id: string };
+export type DestinoNotificacion =
+  { tipo: 'actividad'; id: string } | { tipo: 'usuario'; id: string } | { tipo: 'conversacion'; id: string };
 
 /** CU40: un aviso para un usuario. Se guarda en MongoDB (RN8). */
 export class Notificacion {

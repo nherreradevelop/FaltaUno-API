@@ -1,0 +1,19 @@
+{
+  "fecha": "2026-12-23",
+  "entorno": "Chrome, emulador Android API 37 y API Docker local",
+  "verificaciones": {
+    "conversacionConBarraInferiorWeb": true,
+    "crecimientoWebSinDesbordarLaVentana": true,
+    "campoVacioWebSinScrollInterno": true,
+    "conversacionConBarraInferiorAndroid": true,
+    "campoYEnvioVisiblesSobreTecladoAndroid": true,
+    "crecimientoConVariasLineasAndroid": true,
+    "borradoresDePruebaLimpiadosSinEnviar": true,
+    "compilacionWeb": true,
+    "tiposMobile": true,
+    "lintDeArchivosModificados": true,
+    "pruebasMensajeriaWebAprobadas": 4,
+    "pruebasMensajeriaMobileAprobadas": 4
+  },
+  "limitaciones": ["No se verificó visualmente iOS ni un dispositivo físico."]
+}
