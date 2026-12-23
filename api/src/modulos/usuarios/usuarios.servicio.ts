@@ -1,4 +1,5 @@
 import { errores } from '../../comun/errores';
+import type { Logger } from '../../infra/logger';
 import type { ActividadesRepositorio } from '../actividades/actividades.repositorio';
 import { aAmistadEnPerfilDto } from '../amigos/amigos.dto';
 import type { AmigosRepositorio } from '../amigos/amigos.repositorio';
@@ -8,10 +9,14 @@ import type { ValoracionesRepositorio } from '../valoraciones/valoraciones.repos
 import type { Usuario } from './usuario.entidad';
 import {
   aHistorialDto,
+  aPaginaDeUsuariosEncontradosDto,
   aPerfilPropioDto,
   aPerfilPublicoDto,
+  TAMANO_PAGINA_BUSQUEDA,
   TAMANO_PAGINA_HISTORIAL,
+  type CriteriosDeBusqueda,
   type HistorialDto,
+  type PaginaDeUsuariosEncontradosDto,
   type PerfilDto,
 } from './usuarios.dto';
 import type { UsuariosRepositorio } from './usuarios.repositorio';
@@ -23,6 +28,9 @@ export interface DependenciasUsuarios {
   valoraciones: Pick<ValoracionesRepositorio, 'resumenRecibido'>;
   actividades: Pick<ActividadesRepositorio, 'buscarHistorialDeParticipante' | 'contarHistorialDeParticipante'>;
   amigos: Pick<AmigosRepositorio, 'buscarEntre'>;
+  /** CU30: búsqueda por nombre. */
+  busqueda: Pick<UsuariosRepositorio, 'buscarPorNombre'>;
+  logger: Pick<Logger, 'error'>;
 }
 
 /** La sesión puede seguir viva en Redis aunque la cuenta ya no esté activa: el cliente cierra la sesión local. */
@@ -96,5 +104,35 @@ export class UsuariosServicio {
     ]);
     const amistadEnPerfil = aAmistadEnPerfilDto(amistad, idSolicitante);
     return aPerfilPublicoDto(usuario, deportesDelUsuario, resumenDeValoraciones, cantidadActividades, amistadEnPerfil);
+  }
+
+  /**
+   * CU30 – Buscar usuarios: FP pasos 6 y 7, A1 y RN1 a RN5. El texto ya llega validado (paso 5).
+   * E1 (sin resultados) es una página vacía: el cliente muestra el aviso.
+   */
+  async buscarUsuarios(usuarioId: string, criterios: CriteriosDeBusqueda): Promise<PaginaDeUsuariosEncontradosDto> {
+    try {
+      const resultado = await this.dependencias.busqueda.buscarPorNombre({
+        usuarioId,
+        texto: criterios.texto,
+        deportes: criterios.deportes,
+        pagina: criterios.pagina,
+        tamano: TAMANO_PAGINA_BUSQUEDA,
+      });
+      return aPaginaDeUsuariosEncontradosDto(resultado, criterios.pagina);
+    } catch (error) {
+      // ER1: se registra sin el texto buscado (puede ser un dato personal) y el cliente informa que no se pudo buscar
+      this.dependencias.logger.error(
+        {
+          evento: 'cu30_busqueda_fallida',
+          err: error,
+          usuarioId,
+          cantidadDeDeportes: criterios.deportes.length,
+          pagina: criterios.pagina,
+        },
+        'No se pudo realizar la búsqueda de usuarios',
+      );
+      throw error;
+    }
   }
 }

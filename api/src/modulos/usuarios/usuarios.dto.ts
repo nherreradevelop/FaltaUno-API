@@ -1,9 +1,11 @@
 import { z } from 'zod';
 import type { AmistadEnPerfilDto } from '../amigos/amigos.dto';
+import type { RelacionDeAmistad } from '../amigos/amistad.entidad';
 import type { ActividadDelHistorial, EstadoActividad, PaginaDeHistorial } from '../actividades/actividades.repositorio';
 import type { Deporte } from '../deportes/deporte.entidad';
 import type { ResumenDeValoraciones } from '../valoraciones/valoraciones.repositorio';
 import type { Usuario } from './usuario.entidad';
+import type { PaginaDeUsuariosEncontrados, UsuarioEncontrado } from './usuarios.repositorio';
 
 /** CU04 FP: el historial se muestra de a 10 actividades. */
 export const TAMANO_PAGINA_HISTORIAL = 10;
@@ -19,6 +21,48 @@ export const esquemaPaginaHistorial = z.object({
     .min(1, 'La página empieza en 1.')
     .default(1),
 });
+
+/** CU30 FP paso 5 (acordado con el equipo): el texto a buscar tiene al menos 2 letras. */
+export const LARGO_MINIMO_BUSQUEDA = 2;
+
+/** CU30 RN5 (acordado con el equipo): los resultados se muestran de a 20, como las listas de Amigos. */
+export const TAMANO_PAGINA_BUSQUEDA = 20;
+
+const LARGO_MAXIMO_BUSQUEDA = 100;
+const MAXIMO_DEPORTES_EN_FILTRO = 20;
+
+/** CU30 A1: ?deportes=1,3 (ids separados por coma). Vacío o ausente = sin filtro. */
+const esquemaDeportesDelFiltro = z
+  .string()
+  .optional()
+  .transform((valor) => (valor ?? '').split(',').filter((parte) => parte.trim() !== ''))
+  .pipe(
+    z
+      .array(
+        z.coerce
+          .number({ invalid_type_error: 'Los deportes no son válidos.' })
+          .int('Los deportes no son válidos.')
+          .positive('Los deportes no son válidos.'),
+      )
+      .max(MAXIMO_DEPORTES_EN_FILTRO, 'Elegiste demasiados deportes.'),
+  );
+
+/** CU30 FP pasos 3 a 5 y A1: texto buscado, deportes del filtro y página. */
+export const esquemaBusquedaUsuarios = z.object({
+  texto: z
+    .string({ required_error: 'Escribí el nombre que buscás.' })
+    .trim()
+    .min(LARGO_MINIMO_BUSQUEDA, `Escribí al menos ${LARGO_MINIMO_BUSQUEDA} letras para buscar.`)
+    .max(LARGO_MAXIMO_BUSQUEDA, `Escribí hasta ${LARGO_MAXIMO_BUSQUEDA} letras.`),
+  deportes: esquemaDeportesDelFiltro,
+  pagina: z.coerce
+    .number({ invalid_type_error: 'La página tiene que ser un número.' })
+    .int('La página tiene que ser un número entero.')
+    .min(1, 'La página empieza en 1.')
+    .default(1),
+});
+
+export type CriteriosDeBusqueda = z.infer<typeof esquemaBusquedaUsuarios>;
 
 export interface DeporteDto {
   id: number;
@@ -53,6 +97,37 @@ export interface PerfilPropioDto extends Omit<PerfilPublicoDto, 'esPropio' | 'ca
 }
 
 export type PerfilDto = PerfilPublicoDto | PerfilPropioDto;
+
+/**
+ * CU30 FP paso 7 y RN2: un usuario encontrado, solo con información pública (nunca el correo),
+ * y su relación con quien busca (amigos o solicitud pendiente).
+ */
+export interface UsuarioEncontradoDto {
+  id: string;
+  nombre: string;
+  fotoUrl: string | null;
+  deportes: DeporteDto[];
+  /** Promedio con 2 decimales, o null si todavía no tiene valoraciones. */
+  valoracionPromedio: number | null;
+  relacion: RelacionDeAmistad;
+}
+
+export interface PaginaDeUsuariosEncontradosDto {
+  usuarios: UsuarioEncontradoDto[];
+  pagina: number;
+  hayMas: boolean;
+}
+
+export function aPaginaDeUsuariosEncontradosDto(
+  resultado: PaginaDeUsuariosEncontrados,
+  pagina: number,
+): PaginaDeUsuariosEncontradosDto {
+  return { usuarios: resultado.usuarios.map(aUsuarioEncontradoDto), pagina, hayMas: resultado.hayMas };
+}
+
+function aUsuarioEncontradoDto(usuario: UsuarioEncontrado): UsuarioEncontradoDto {
+  return { ...usuario };
+}
 
 export interface ActividadDelHistorialDto {
   id: string;
