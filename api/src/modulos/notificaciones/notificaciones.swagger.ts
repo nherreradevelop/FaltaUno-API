@@ -53,7 +53,7 @@ export const rutasSwaggerNotificaciones = {
               required: ['token', 'plataforma'],
               properties: {
                 token: { type: 'string', minLength: 1, maxLength: 4096 },
-                plataforma: { type: 'string', enum: ['android'] },
+                plataforma: { type: 'string', enum: ['android', 'ios'] },
               },
             },
           },

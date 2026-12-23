@@ -1,4 +1,16 @@
 import type { Logger } from './infra/logger';
+import type { EventoMensajeria } from './modulos/mensajeria/mensajeria.eventos';
+import type { MensajeriaObservador } from './modulos/mensajeria/mensajeria.observador';
+
+/** CU07: observadores independientes; una falla push no impide la actualización de las pantallas. */
+export function conectarMensajeria(eventos: Observable<EventoMensajeria>, observador: MensajeriaObservador): () => void {
+  const vivo = eventos.suscribir((evento) => observador.actualizar(evento));
+  const push = eventos.suscribir((evento) => observador.notificarPush(evento));
+  return () => {
+    vivo();
+    push();
+  };
+}
 import type { TiempoReal } from './infra/tiempo-real';
 import type { EventosDeActividades, ParticipanteUnido } from './modulos/actividades/actividades.eventos';
 import type { ActividadesRepositorio } from './modulos/actividades/actividades.repositorio';

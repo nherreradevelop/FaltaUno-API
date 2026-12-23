@@ -5,7 +5,12 @@ import { validar } from '../../comun/validacion';
 import type { PushServicio } from './push.servicio';
 
 const esquemaInstalacion = z.object({ instalacionId: z.string().uuid() });
-const esquemaRegistro = z.object({ token: z.string().trim().min(1).max(4096), plataforma: z.literal('android') });
+const esquemaRegistro = z
+  .object({ token: z.string().trim().min(1).max(4096), plataforma: z.enum(['android', 'ios']) })
+  .refine(
+    (datos) => datos.plataforma !== 'ios' || /^(ExponentPushToken|ExpoPushToken)\[[\w-]+\]$/.test(datos.token),
+    'El token iOS debe provenir del servicio push de Expo.',
+  );
 
 /** CU40 Android: el propietario siempre se toma de la sesión y nunca del cuerpo de la petición. */
 export class PushControlador {
