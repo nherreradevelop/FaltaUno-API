@@ -263,3 +263,40 @@ describe('CU41 – Actividad.debeIniciarse (entidad)', () => {
     expect(crearActividad({ estado, fechaHoraInicio: INICIO }).debeIniciarse(new Date('2026-11-08T00:00:00.000Z'))).toBe(false);
   });
 });
+
+describe('CU31 – Actividad.motivoSinRemocion (entidad)', () => {
+  const ANTES_DEL_INICIO = new Date('2026-11-06T10:30:00.000Z');
+  const PARTICIPANTE = { participa: true, esOrganizador: false };
+
+  it('FP: el organizador, con la actividad programada y futura, puede remover a un participante', () => {
+    expect(actividadEn('programada').motivoSinRemocion(ORGANIZADORA, PARTICIPANTE, ANTES_DEL_INICIO)).toBeNull();
+  });
+
+  it('RN1: otro usuario no puede remover', () => {
+    expect(actividadEn('programada').motivoSinRemocion('otro', PARTICIPANTE, ANTES_DEL_INICIO)).toBe('noEsOrganizador');
+  });
+
+  it.each<EstadoActividad>(['iniciada', 'archivada', 'cancelada'])('E2 / RN2: en estado %s ya no admite cambios', (estado) => {
+    expect(actividadEn(estado).motivoSinRemocion(ORGANIZADORA, PARTICIPANTE, ANTES_DEL_INICIO)).toBe('yaNoAdmiteCambios');
+  });
+
+  it('E2: programada pero con la hora de inicio cumplida (el CU41 todavía no corrió)', () => {
+    expect(actividadEn('programada').motivoSinRemocion(ORGANIZADORA, PARTICIPANTE, INICIO)).toBe('yaNoAdmiteCambios');
+  });
+
+  it('E3 / RN3: no se puede remover al organizador', () => {
+    const organizador = { participa: true, esOrganizador: true };
+    expect(actividadEn('programada').motivoSinRemocion(ORGANIZADORA, organizador, ANTES_DEL_INICIO)).toBe('esElOrganizador');
+  });
+
+  it('E1: quien ya no forma parte no se puede remover', () => {
+    const exParticipante = { participa: false, esOrganizador: false };
+    expect(actividadEn('programada').motivoSinRemocion(ORGANIZADORA, exParticipante, ANTES_DEL_INICIO)).toBe('yaNoParticipa');
+  });
+
+  it('la opción "removerParticipantes" del detalle coincide con la regla (solo organizador y programada)', () => {
+    expect(actividadEn('programada').opcionesPara('organizador')).toContain('removerParticipantes');
+    expect(actividadEn('programada').opcionesPara('participante')).not.toContain('removerParticipantes');
+    expect(actividadEn('iniciada').opcionesPara('organizador')).not.toContain('removerParticipantes');
+  });
+});

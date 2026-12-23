@@ -73,7 +73,7 @@ export class NotificacionesServicio {
    * siempre después de confirmar su propia operación.
    * Devuelve null si el usuario silenció la actividad que lo origina (CU20 RN2 y RN3): no se guarda, no se avisa
    * en vivo y no se encola push. Quien llama lo toma como despachado, así no se reenvía al reactivar (CU20 RN6).
-   * Pendiente: CU12, CU13, CU17, CU21, CU29, CU31, CU32, CU36 y CU38 (como observadores de sus eventos).
+   * Pendiente: CU12, CU13, CU17, CU21, CU29, CU32, CU36 y CU38 (como observadores de sus eventos).
    */
   async notificar(usuarioId: string, datos: DatosNotificacionNueva): Promise<NotificacionDto | null> {
     if (await avisoSilenciado(this.silencios, usuarioId, datos.destino)) {
