@@ -473,6 +473,67 @@ export const documentoSwagger = {
         },
       },
     },
+    '/usuarios/buscar': {
+      get: {
+        tags: ['Usuarios'],
+        summary: 'CU30 – Buscar usuarios por nombre (de a 20)',
+        description:
+          'RN1: sin mayúsculas ni tildes. RN3 y RN4: no incluye a quien busca ni cuentas sin verificar o cerradas. ' +
+          'RN5: ordenado por coincidencia (nombre igual, empieza con el texto, alguna palabra empieza con el texto, lo contiene). ' +
+          'Límite: 60 búsquedas por minuto por usuario (RNF-11).',
+        security: [{ sesion: [] }],
+        parameters: [
+          { name: 'texto', in: 'query', required: true, schema: { type: 'string', minLength: 2, maxLength: 100 } },
+          {
+            name: 'deportes',
+            in: 'query',
+            required: false,
+            description: 'A1: ids de deportes separados por coma; muestra a quienes practican al menos uno.',
+            schema: { type: 'string', example: '1,3' },
+          },
+          { name: 'pagina', in: 'query', required: false, schema: { type: 'integer', minimum: 1, default: 1 } },
+        ],
+        responses: {
+          200: {
+            description: 'Página de usuarios encontrados. E1: lista vacía si no hay coincidencias.',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['usuarios', 'pagina', 'hayMas'],
+                  properties: {
+                    usuarios: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        required: ['id', 'nombre', 'fotoUrl', 'deportes', 'valoracionPromedio', 'relacion'],
+                        properties: {
+                          id: { type: 'string', format: 'uuid' },
+                          nombre: { type: 'string' },
+                          fotoUrl: { type: 'string', nullable: true },
+                          deportes: {
+                            type: 'array',
+                            items: { type: 'object', properties: { id: { type: 'integer' }, nombre: { type: 'string' } } },
+                          },
+                          valoracionPromedio: { type: 'number', nullable: true, example: 4.33 },
+                          relacion: { type: 'string', enum: ['ninguna', 'solicitudEnviada', 'solicitudRecibida', 'amigos'] },
+                        },
+                      },
+                    },
+                    pagina: { type: 'integer' },
+                    hayMas: { type: 'boolean' },
+                  },
+                },
+              },
+            },
+          },
+          400: error('FP paso 5: texto de menos de 2 letras, deportes o página inválidos (DATOS_INVALIDOS).'),
+          401: error('ER2: sin sesión o sesión vencida (SESION_INVALIDA).'),
+          429: error('Más de 60 búsquedas por minuto (DEMASIADAS_SOLICITUDES).'),
+          500: error('ER1: no se pudo realizar la búsqueda (ERROR_INTERNO).'),
+        },
+      },
+    },
     '/usuarios/{id}/perfil': {
       get: {
         tags: ['Usuarios'],

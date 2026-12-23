@@ -1,7 +1,13 @@
 import { AppError } from '../src/comun/errores';
 import type { ActividadDelHistorial } from '../src/modulos/actividades/actividades.repositorio';
 import { validar } from '../src/comun/validacion';
-import { esquemaPaginaHistorial, TAMANO_PAGINA_HISTORIAL } from '../src/modulos/usuarios/usuarios.dto';
+import {
+  esquemaBusquedaUsuarios,
+  esquemaPaginaHistorial,
+  TAMANO_PAGINA_BUSQUEDA,
+  TAMANO_PAGINA_HISTORIAL,
+} from '../src/modulos/usuarios/usuarios.dto';
+import type { BusquedaDeUsuarios, PaginaDeUsuariosEncontrados } from '../src/modulos/usuarios/usuarios.repositorio';
 import { UsuariosServicio, type DependenciasUsuarios } from '../src/modulos/usuarios/usuarios.servicio';
 import {
   ActividadesEnMemoria,
@@ -26,6 +32,8 @@ function crearServicio(cambios: Partial<DependenciasUsuarios> = {}) {
     valoraciones: new ValoracionesEnMemoria({ [BRUNO]: [5, 5, 4] }),
     actividades: new ActividadesEnMemoria({ [BRUNO]: crearHistorial(3) }),
     amigos: new AmigosEnMemoria(),
+    busqueda: { buscarPorNombre: jest.fn().mockResolvedValue({ usuarios: [], hayMas: false }) },
+    logger: { error: jest.fn() },
     ...cambios,
   };
   return new UsuariosServicio(dependencias);
@@ -190,5 +198,78 @@ describe('CU04 FP paso 2 – Historial de actividades del perfil propio', () => 
     expect(validar(esquemaPaginaHistorial, { pagina: '3' })).toEqual({ pagina: 3 });
     expect(() => validar(esquemaPaginaHistorial, { pagina: '0' })).toThrow(expect.objectContaining({ estado: 400 }));
     expect(() => validar(esquemaPaginaHistorial, { pagina: 'abc' })).toThrow(expect.objectContaining({ estado: 400 }));
+  });
+});
+
+describe('CU30 – Buscar usuarios', () => {
+  const ENCONTRADO = {
+    id: BRUNO,
+    nombre: 'Bruno Silva',
+    fotoUrl: null,
+    deportes: [{ id: 3, nombre: 'Ciclismo' }],
+    valoracionPromedio: 4.67,
+    relacion: 'solicitudEnviada' as const,
+  };
+
+  function busquedaQueDevuelve(resultado: PaginaDeUsuariosEncontrados) {
+    return {
+      buscarPorNombre: jest.fn<Promise<PaginaDeUsuariosEncontrados>, [BusquedaDeUsuarios]>().mockResolvedValue(resultado),
+    };
+  }
+
+  describe('FP paso 5 y A1: validación de lo que se busca', () => {
+    it('FP paso 5: con menos de 2 letras (sin contar espacios) no se busca', () => {
+      expect(() => validar(esquemaBusquedaUsuarios, { texto: ' a ' })).toThrow(AppError);
+      expect(() => validar(esquemaBusquedaUsuarios, {})).toThrow(AppError);
+      expect(validar(esquemaBusquedaUsuarios, { texto: '  Bru ' })).toEqual({ texto: 'Bru', deportes: [], pagina: 1 });
+    });
+
+    it('A1: los deportes llegan como ids separados por coma; vacío es sin filtro', () => {
+      expect(validar(esquemaBusquedaUsuarios, { texto: 'an', deportes: '1,3' }).deportes).toEqual([1, 3]);
+      expect(validar(esquemaBusquedaUsuarios, { texto: 'an', deportes: '' }).deportes).toEqual([]);
+      expect(() => validar(esquemaBusquedaUsuarios, { texto: 'an', deportes: '1,surf' })).toThrow(AppError);
+      expect(() => validar(esquemaBusquedaUsuarios, { texto: 'an', pagina: '0' })).toThrow(AppError);
+    });
+  });
+
+  it('FP pasos 6 y 7: busca desde el usuario de la sesión, de a 20, y devuelve la información pública con la relación', async () => {
+    const busqueda = busquedaQueDevuelve({ usuarios: [ENCONTRADO], hayMas: true });
+    const servicio = crearServicio({ busqueda });
+
+    const pagina = await servicio.buscarUsuarios(ANA, { texto: 'bru', deportes: [3], pagina: 2 });
+
+    expect(busqueda.buscarPorNombre).toHaveBeenCalledWith({
+      usuarioId: ANA,
+      texto: 'bru',
+      deportes: [3],
+      pagina: 2,
+      tamano: TAMANO_PAGINA_BUSQUEDA,
+    });
+    expect(pagina).toEqual({ usuarios: [ENCONTRADO], pagina: 2, hayMas: true });
+    expect(pagina.usuarios[0]).not.toHaveProperty('email'); // RN2
+  });
+
+  it('E1: sin coincidencias devuelve una página vacía', async () => {
+    const servicio = crearServicio({ busqueda: busquedaQueDevuelve({ usuarios: [], hayMas: false }) });
+    await expect(servicio.buscarUsuarios(ANA, { texto: 'zzz', deportes: [], pagina: 1 })).resolves.toEqual({
+      usuarios: [],
+      pagina: 1,
+      hayMas: false,
+    });
+  });
+
+  it('ER1: si falla la base, registra el error sin el texto buscado y lo relanza', async () => {
+    const logger = { error: jest.fn() };
+    const busqueda = { buscarPorNombre: jest.fn().mockRejectedValue(new Error('conexión perdida con PostgreSQL')) };
+    const servicio = crearServicio({ busqueda, logger });
+
+    await expect(servicio.buscarUsuarios(ANA, { texto: 'Bruno Silva', deportes: [], pagina: 1 })).rejects.toThrow(
+      'conexión perdida con PostgreSQL',
+    );
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ evento: 'cu30_busqueda_fallida', usuarioId: ANA }),
+      expect.any(String),
+    );
+    expect(JSON.stringify(logger.error.mock.calls)).not.toContain('Bruno Silva');
   });
 });
