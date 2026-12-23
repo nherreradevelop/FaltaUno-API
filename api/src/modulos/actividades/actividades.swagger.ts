@@ -465,3 +465,45 @@ export const operacionUnirseActividad = {
     503: { ...error, description: 'Google Maps no está disponible para validar el punto de partida.' },
   },
 };
+
+/** CU20 – Silenciar actividad (FP) y reactivar notificaciones (A1). Se monta como PUT de /actividades/{id}/silencio. */
+export const operacionSilencioActividad = {
+  tags: ['Actividades'],
+  summary: 'CU20 – Silenciar o reactivar las notificaciones de una actividad',
+  description:
+    'Guarda la preferencia solo para el usuario de la sesión y esa actividad (RN1). Fija el valor en lugar de alternarlo: repetir la misma solicitud deja el mismo estado (RN7, RNF-10). No cambia la participación (RN4).',
+  security: seguridad,
+  parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+  requestBody: {
+    required: true,
+    content: {
+      'application/json': {
+        schema: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['silenciada'],
+          properties: {
+            silenciada: { type: 'boolean', description: 'true silencia (FP); false reactiva las notificaciones (A1).' },
+          },
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'FP paso 7 / A1 paso 4: la preferencia que quedó guardada.',
+      content: {
+        'application/json': {
+          schema: { type: 'object', required: ['silenciada'], properties: { silenciada: { type: 'boolean' } } },
+        },
+      },
+    },
+    400: { ...error, description: 'Body inválido (DATOS_INVALIDOS).' },
+    401: { ...error, description: 'E1: sin sesión o sesión vencida (SESION_INVALIDA).' },
+    404: {
+      ...error,
+      description: 'E2: la actividad no existe, está cancelada o archivada, o el usuario no participa (ACTIVIDAD_NO_DISPONIBLE).',
+    },
+    500: { ...error, description: 'ER2: no se pudo guardar la preferencia (ERROR_INTERNO).' },
+  },
+};

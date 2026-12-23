@@ -46,6 +46,7 @@ function guardada(
       actividad: cambios.actividad ?? crearActividad(),
       organizador: { id: ORGANIZADORA, nombre: 'Martina Rodríguez', fotoUrl: null },
       pronostico: PRONOSTICO,
+      silenciadaPorElUsuario: null,
       ...cambios.detalle,
     },
     participanteIds: cambios.participanteIds ?? [ORGANIZADORA, PARTICIPANTE],
@@ -108,7 +109,7 @@ describe('CU09 – Detalle de actividad', () => {
 
   it('FP paso 2: sin información ambiental el pronóstico es null', async () => {
     const { servicio } = crearServicio(
-      guardada({ detalle: { actividad: crearActividad(), organizador: null, pronostico: null } }),
+      guardada({ detalle: { actividad: crearActividad(), organizador: null, pronostico: null, silenciadaPorElUsuario: null } }),
     );
     const detalle = await servicio.obtenerDetalle(AJENO, ACTIVIDAD_ID);
     expect(detalle.pronostico).toBeNull();

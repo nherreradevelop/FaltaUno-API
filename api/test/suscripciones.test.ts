@@ -59,7 +59,6 @@ describe('CU11 – suscripciones', () => {
       buscarDatosDelAviso: jest.fn().mockResolvedValue({
         nombreActividad: 'Surf',
         nombreParticipante: 'Ana',
-        organizadorSilencio: false,
       }),
     };
     const desuscribir = conectarSuscripciones({ eventosActividades, logger, actividades, notificador });

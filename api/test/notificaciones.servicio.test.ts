@@ -249,3 +249,43 @@ describe('CU40 – Notificaciones', () => {
     expect(enVivo.avisos).toHaveLength(0);
   });
 });
+
+describe('CU20 – Avisos de una actividad silenciada', () => {
+  const DE_LA_ACTIVIDAD = {
+    tipo: 'gastoRegistrado' as const,
+    texto: 'Se registró un gasto',
+    destino: { tipo: 'actividad' as const, id: 'actividad-1' },
+  };
+
+  function armarConSilencio(silenciada: boolean) {
+    const repositorio = new RepositorioEnMemoria();
+    const enVivo = new AvisadorDePrueba();
+    const eventos = { notificar: jest.fn() };
+    const silencios = { estaSilenciada: jest.fn().mockResolvedValue(silenciada) };
+    const servicio = new NotificacionesServicio(repositorio, enVivo, () => AHORA, eventos, silencios);
+    return { repositorio, enVivo, eventos, silencios, servicio };
+  }
+
+  it('RN2: con la actividad silenciada no se guarda, no se avisa en vivo ni se encola push', async () => {
+    const { repositorio, enVivo, eventos, silencios, servicio } = armarConSilencio(true);
+    expect(await servicio.notificar(YO, DE_LA_ACTIVIDAD)).toBeNull();
+    expect(silencios.estaSilenciada).toHaveBeenCalledWith(YO, 'actividad-1');
+    expect(repositorio.guardadas).toHaveLength(0);
+    expect(enVivo.avisos).toHaveLength(0);
+    expect(eventos.notificar).not.toHaveBeenCalled();
+  });
+
+  it('RN1 / A1: sin silencio el aviso se crea como siempre', async () => {
+    const { repositorio, eventos, servicio } = armarConSilencio(false);
+    expect(await servicio.notificar(YO, DE_LA_ACTIVIDAD)).not.toBeNull();
+    expect(repositorio.guardadas).toHaveLength(1);
+    expect(eventos.notificar).toHaveBeenCalledTimes(1);
+  });
+
+  it('RN2: un aviso que no sale de una actividad no se filtra ni consulta el silencio', async () => {
+    const { repositorio, silencios, servicio } = armarConSilencio(true);
+    await servicio.notificar(YO, { tipo: 'solicitudAmistadRecibida', texto: 'Ana te envió una solicitud', destino: null });
+    expect(silencios.estaSilenciada).not.toHaveBeenCalled();
+    expect(repositorio.guardadas).toHaveLength(1);
+  });
+});
