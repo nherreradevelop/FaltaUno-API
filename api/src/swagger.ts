@@ -1,6 +1,10 @@
 import { esquemasSwaggerPagos, rutasSwaggerPagos } from './modulos/pagos/pagos.swagger';
 import { rutasSwaggerMensajeria } from './modulos/mensajeria/mensajeria.swagger';
-import { operacionUnirseActividad, rutasSwaggerActividades } from './modulos/actividades/actividades.swagger';
+import {
+  operacionSilencioActividad,
+  operacionUnirseActividad,
+  rutasSwaggerActividades,
+} from './modulos/actividades/actividades.swagger';
 import { esquemasSwaggerGastos, rutasSwaggerGastos } from './modulos/gastos/gastos.swagger';
 import { esquemaSwaggerNotificacion, rutasSwaggerNotificaciones } from './modulos/notificaciones/notificaciones.swagger';
 import { rutasSwaggerValoraciones } from './modulos/valoraciones/valoraciones.swagger';
@@ -240,6 +244,11 @@ export const documentoSwagger = {
                 'archivar',
               ],
             },
+          },
+          silenciada: {
+            type: 'boolean',
+            nullable: true,
+            description: 'CU20 FP paso 2: si el usuario silenció la actividad; null si no participa.',
           },
         },
       },
@@ -513,6 +522,9 @@ export const documentoSwagger = {
         },
       },
       post: operacionUnirseActividad, // CU11
+    },
+    '/actividades/{id}/silencio': {
+      put: operacionSilencioActividad, // CU20
     },
     '/actividades': {
       // CU10: el alta (POST) está en actividades.swagger.ts; acá se suma la búsqueda (GET) a la misma ruta

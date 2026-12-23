@@ -53,6 +53,12 @@ integracion('CU11 HTTP + PostgreSQL + Redis reales', () => {
     await db.query(
       readFileSync(path.resolve(__dirname, '../../db/migrations/004_cu10_origen_opcional_destino_provisional.sql'), 'utf8'),
     );
+    // CU20: el detalle (buscarDetalle) usa columnas de las migraciones 008 y 010. Se agregan a mano, como en las demás
+    // pruebas de integración: la 010 escribe en public.deporte y no se puede correr dentro del esquema de prueba.
+    await db.query('ALTER TABLE deporte ADD COLUMN icono TEXT');
+    await db.query(
+      'ALTER TABLE actividad ADD COLUMN informe_pronostico_id UUID REFERENCES informe_pronostico(id) ON DELETE SET NULL',
+    );
     for (const [indice, id] of [organizador, ...usuarios].entries()) {
       await db.query('INSERT INTO usuario (id, nombre, email, verificado) VALUES ($1, $2, $3, TRUE)', [
         id,
@@ -243,17 +249,27 @@ integracion('CU11 HTTP + PostgreSQL + Redis reales', () => {
     expect(cuentaCerrada?.puntoPartida).toBeNull();
   });
 
-  it('paso 9 / RN14: el aviso obtiene los nombres y si el organizador silenció la actividad', async () => {
+  it('paso 9: el aviso obtiene los nombres de la actividad y del participante', async () => {
     const actividadId = await crearActividad(6);
     const repositorio = new ActividadesRepositorio(db);
     expect(await repositorio.buscarDatosDelAviso(actividadId, usuarios[1])).toEqual({
       nombreActividad: 'Surf CU11',
       nombreParticipante: 'Prueba CU11 2',
-      organizadorSilencio: false,
     });
-    await db.query('UPDATE participacion SET silenciada = TRUE WHERE actividad_id = $1 AND es_organizador', [actividadId]);
-    expect(await repositorio.buscarDatosDelAviso(actividadId, usuarios[1])).toMatchObject({ organizadorSilencio: true });
     expect(await repositorio.buscarDatosDelAviso(randomUUID(), usuarios[1])).toBeNull();
+  });
+
+  it('CU20: guarda el silencio por usuario y actividad, y el detalle lo muestra', async () => {
+    const actividadId = await crearActividad(6);
+    const repositorio = new ActividadesRepositorio(db);
+    expect(await repositorio.estaSilenciada(organizador, actividadId)).toBe(false);
+    expect(await repositorio.cambiarSilencio(actividadId, organizador, true)).toBe(true);
+    expect(await repositorio.estaSilenciada(organizador, actividadId)).toBe(true);
+    expect((await repositorio.buscarDetalle(actividadId, organizador))?.silenciadaPorElUsuario).toBe(true);
+    // RN1: quien no participa no tiene preferencia ni puede guardarla
+    expect((await repositorio.buscarDetalle(actividadId, usuarios[1]))?.silenciadaPorElUsuario).toBeNull();
+    expect(await repositorio.cambiarSilencio(actividadId, usuarios[1], true)).toBe(false);
+    expect(await repositorio.estaSilenciada(usuarios[1], actividadId)).toBe(false);
   });
 
   it('ER2: sin sesión → 401 SESION_INVALIDA', async () => {

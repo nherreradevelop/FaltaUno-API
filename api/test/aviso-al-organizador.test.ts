@@ -10,7 +10,6 @@ const EVENTO = { actividadId: 'actividad-1', usuarioId: 'juan', organizadorId: '
 const DATOS: DatosDelAviso = {
   nombreActividad: 'Volley con los tussi',
   nombreParticipante: 'Juan Pérez',
-  organizadorSilencio: false,
 };
 
 function preparar(datos: DatosDelAviso | null = DATOS) {
@@ -36,12 +35,6 @@ describe('CU11 – aviso al organizador (observador de participanteUnido)', () =
       texto: 'Juan Pérez se unió a Volley con los tussi con 2 invitados.',
       destino: { tipo: 'actividad', id: 'actividad-1' },
     });
-  });
-
-  it('RN14 / CU40 RN3: si el organizador silenció la actividad, no se le avisa', async () => {
-    const { aviso, notificador } = preparar({ ...DATOS, organizadorSilencio: true });
-    await aviso(EVENTO);
-    expect(notificador.notificar).not.toHaveBeenCalled();
   });
 
   it('CU33: sin organizador (cuenta cerrada) no se busca ni se notifica nada', async () => {

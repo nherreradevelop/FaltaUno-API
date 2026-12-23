@@ -78,7 +78,15 @@ function iniciar(): void {
   const notificacionesCreadas = new Observable<NotificacionCreada>(() =>
     logger.error({ evento: 'push_encolado_error' }, 'No se pudo encolar una notificación Android.'),
   );
-  const notificaciones = new NotificacionesServicio(repositorioNotificaciones, tiempoReal, undefined, notificacionesCreadas);
+  // CU20 RN2 y RN3: los avisos de una actividad silenciada no se crean ni se envían por push
+  const silencios = new ActividadesRepositorio(db);
+  const notificaciones = new NotificacionesServicio(
+    repositorioNotificaciones,
+    tiempoReal,
+    undefined,
+    notificacionesCreadas,
+    silencios,
+  );
   let pushAndroid: PushServicio | undefined;
   {
     const dispositivos = new PushRepositorio(mongo.db);
@@ -91,6 +99,7 @@ function iniciar(): void {
           : undefined,
       ),
       logger,
+      silencios,
     );
     const desconectarPush = conectarPushAndroid(notificacionesCreadas, pushAndroid);
     const detenerPush = pushAndroid.iniciar();
