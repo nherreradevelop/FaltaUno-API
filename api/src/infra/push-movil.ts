@@ -23,7 +23,8 @@ export class PushMovil implements EmisorPush {
           usuarioId: aviso.usuarioId,
           notificacionId: aviso.notificacion.id,
           destinoTipo: aviso.notificacion.destino?.tipo ?? '',
-          destinoId: aviso.notificacion.destino?.id ?? '',
+          // CU06 v2: el destino solicitudesAmistad no tiene id
+          destinoId: aviso.notificacion.destino && 'id' in aviso.notificacion.destino ? aviso.notificacion.destino.id : '',
         },
       }),
     });

@@ -15,6 +15,8 @@ const AHORA = new Date('2026-11-19T21:00:00.000Z');
 /** Repositorio en memoria: los ids son números de 24 dígitos, así comparan igual que los ObjectId (más nuevo = mayor). */
 class RepositorioEnMemoria {
   readonly guardadas: Notificacion[] = [];
+  /** Clave de entrega de cada notificación que la tiene, por id. */
+  readonly claves = new Map<string, string>();
   private siguiente = 1;
 
   agregar(usuarioId: string, opciones: { leida?: boolean; creadaEn?: Date; tipo?: TipoNotificacion } = {}): Notificacion {
@@ -62,7 +64,16 @@ class RepositorioEnMemoria {
     const id = String(this.siguiente++).padStart(24, '0');
     const notificacion = new Notificacion(id, usuarioId, datos.tipo, datos.texto, datos.destino, false, creadaEn);
     this.guardadas.push(notificacion);
+    if (datos.claveEntrega) this.claves.set(id, datos.claveEntrega);
     return notificacion;
+  }
+
+  async eliminarPorClave(usuarioId: string, claveEntrega: string): Promise<string | null> {
+    const indice = this.guardadas.findIndex((n) => n.usuarioId === usuarioId && this.claves.get(n.id) === claveEntrega);
+    if (indice === -1) return null;
+    const [eliminada] = this.guardadas.splice(indice, 1);
+    this.claves.delete(eliminada.id);
+    return eliminada.id;
   }
 
   private reemplazarComoLeida(indice: number): void {
@@ -247,6 +258,44 @@ describe('CU40 – Notificaciones', () => {
     };
     await expect(servicio.marcarLeida(YO, notificacion.id)).rejects.toThrow('MongoDB no responde');
     expect(enVivo.avisos).toHaveLength(0);
+  });
+
+  describe('Retirar una notificación (CU06 A4 v3)', () => {
+    const DATOS = {
+      tipo: 'solicitudAmistadRecibida' as const,
+      texto: 'Ana Pérez te envió una solicitud de amistad.',
+      destino: { tipo: 'solicitudesAmistad' as const },
+      claveEntrega: 'solicitudAmistad:s-1',
+    };
+
+    it('borra la notificación con esa clave aunque esté leída y avisa en vivo con la cantidad sin leer', async () => {
+      const { repositorio, enVivo, servicio } = armar();
+      const creada = await servicio.notificar(YO, DATOS);
+      if (creada === null) throw new Error('La notificación de amistad no se puede silenciar');
+      await servicio.marcarLeida(YO, creada.id);
+      repositorio.agregar(YO);
+      enVivo.avisos.length = 0;
+
+      await servicio.retirar(YO, 'solicitudAmistad:s-1');
+
+      expect(repositorio.guardadas.map((n) => n.id)).not.toContain(creada.id);
+      expect(enVivo.avisos).toEqual([
+        { usuarioId: YO, evento: EVENTOS_EN_VIVO.eliminada, datos: { id: creada.id, noLeidas: 1 } },
+      ]);
+    });
+
+    it('no toca las notificaciones de otro usuario con la misma clave (RN6)', async () => {
+      const { repositorio, servicio } = armar();
+      await servicio.notificar(OTRO, DATOS);
+      await servicio.retirar(YO, 'solicitudAmistad:s-1');
+      expect(repositorio.guardadas).toHaveLength(1);
+    });
+
+    it('si ya no estaba, no hace nada ni avisa', async () => {
+      const { enVivo, servicio } = armar();
+      await servicio.retirar(YO, 'solicitudAmistad:no-existe');
+      expect(enVivo.avisos).toEqual([]);
+    });
   });
 });
 

@@ -1,6 +1,7 @@
 import { Observable } from '../src/comun/observable';
 import { crearEventosDeActividades } from '../src/modulos/actividades/actividades.eventos';
-import { conectarSuscripciones, conectarActualizacionesDeActividades } from '../src/suscripciones';
+import { crearEventosDeAmigos, EVENTO_AMIGOS_ACTUALIZADOS } from '../src/modulos/amigos/amigos.eventos';
+import { conectarSuscripciones, conectarActualizacionesDeActividades, conectarSuscripcionesDeAmigos } from '../src/suscripciones';
 
 const terminarObservadores = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -96,5 +97,55 @@ describe('CU11 – suscripciones', () => {
     await terminarObservadores();
     expect(notificador.notificar).toHaveBeenCalledWith('o', expect.objectContaining({ tipo: 'actividadArchivada' }));
     expect(notificador.notificar).toHaveBeenCalledWith('u', expect.objectContaining({ tipo: 'actividadArchivada' }));
+  });
+});
+
+describe('CU06 – suscripciones de amigos', () => {
+  function preparar() {
+    const eventos = crearEventosDeAmigos({ error: jest.fn() });
+    const notificador = { notificar: jest.fn().mockResolvedValue(undefined), retirar: jest.fn().mockResolvedValue(undefined) };
+    const emitirAUsuario = jest.fn();
+    const usuarios = { buscarPorId: jest.fn().mockResolvedValue({ nombre: 'Ana Pérez' }) };
+    const solicitudes = { buscarPorId: jest.fn().mockResolvedValue({ estaPendiente: () => true }) };
+    const cerrar = conectarSuscripcionesDeAmigos(eventos, {
+      usuarios,
+      solicitudes,
+      notificador,
+      avisador: { emitirAUsuario },
+      logger: { warn: jest.fn(), error: jest.fn() },
+    });
+    return { eventos, notificador, emitirAUsuario, cerrar };
+  }
+
+  it('FP paso 5: una solicitud enviada genera la notificación al destinatario', async () => {
+    const { eventos, notificador } = preparar();
+    eventos.solicitudEnviada.notificar({ solicitudId: 's-1', solicitanteId: 'ana', destinatarioId: 'bruno' });
+    await terminarObservadores();
+    expect(notificador.notificar).toHaveBeenCalledWith('bruno', expect.objectContaining({ tipo: 'solicitudAmistadRecibida' }));
+  });
+
+  it('A1 paso 6: una solicitud aceptada genera la notificación a quien la envió', async () => {
+    const { eventos, notificador } = preparar();
+    eventos.solicitudAceptada.notificar({ solicitudId: 's-1', solicitanteId: 'ana', destinatarioId: 'bruno' });
+    await terminarObservadores();
+    expect(notificador.notificar).toHaveBeenCalledWith('ana', expect.objectContaining({ tipo: 'solicitudAmistadAceptada' }));
+  });
+
+  it('A4 paso 4 (v3): una solicitud cancelada retira la notificación del destinatario', async () => {
+    const { eventos, notificador } = preparar();
+    eventos.solicitudCancelada.notificar({ solicitudId: 's-1', solicitanteId: 'ana', destinatarioId: 'bruno' });
+    await terminarObservadores();
+    expect(notificador.retirar).toHaveBeenCalledWith('bruno', 'solicitudAmistad:s-1');
+  });
+
+  it('cualquier cambio avisa en vivo solo al otro usuario, sin datos, y deja de hacerlo al desuscribir', async () => {
+    const { eventos, emitirAUsuario, cerrar } = preparar();
+    eventos.amistadCambiada.notificar({ autorId: 'ana', otroUsuarioId: 'bruno' });
+    await terminarObservadores();
+    expect(emitirAUsuario.mock.calls).toEqual([['bruno', EVENTO_AMIGOS_ACTUALIZADOS, {}]]);
+    cerrar();
+    eventos.amistadCambiada.notificar({ autorId: 'ana', otroUsuarioId: 'bruno' });
+    await terminarObservadores();
+    expect(emitirAUsuario).toHaveBeenCalledTimes(1);
   });
 });

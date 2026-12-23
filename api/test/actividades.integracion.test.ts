@@ -17,6 +17,7 @@ import type { NotificacionesServicio } from '../src/modulos/notificaciones/notif
 import { datosActividad, DESTINO_PROVISIONAL_PRUEBA, LUGAR_ACTIVIDAD } from './actividades.fixtures';
 import { DESTINO_PROVISIONAL_ID } from '../src/modulos/actividades/destino-provisional';
 import { crearEventosDeActividades } from '../src/modulos/actividades/actividades.eventos';
+import { crearEventosDeAmigos } from '../src/modulos/amigos/amigos.eventos';
 
 const postgresUrl = process.env.POSTGRES_URL_TEST;
 const redisUrl = process.env.REDIS_URL_TEST;
@@ -96,6 +97,7 @@ integracion('CU10 HTTP + PostgreSQL + Redis reales', () => {
       verificadorGoogle: new VerificadorGoogle([], logger),
       notificaciones: {} as NotificacionesServicio,
       eventosActividades: crearEventosDeActividades(logger),
+      eventosAmigos: crearEventosDeAmigos(logger),
     });
     servidor = await new Promise<Server>((resolve) => {
       const activo = app.listen(0, '127.0.0.1', () => resolve(activo));

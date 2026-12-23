@@ -12,6 +12,7 @@ import { leerConfig } from '../src/config/env';
 import { logger } from '../src/infra/logger';
 import { VerificadorGoogle } from '../src/infra/oauth';
 import { crearEventosDeActividades } from '../src/modulos/actividades/actividades.eventos';
+import { crearEventosDeAmigos } from '../src/modulos/amigos/amigos.eventos';
 import { SesionesRepositorio } from '../src/modulos/auth/sesiones.repositorio';
 import type { NotificacionesServicio } from '../src/modulos/notificaciones/notificaciones.servicio';
 
@@ -126,6 +127,7 @@ async function iniciar() {
       verificadorGoogle: new VerificadorGoogle([], logger),
       notificaciones,
       eventosActividades: crearEventosDeActividades(logger),
+      eventosAmigos: crearEventosDeAmigos(logger),
     }),
   );
   const servidor = app.listen(3002, '0.0.0.0', () =>

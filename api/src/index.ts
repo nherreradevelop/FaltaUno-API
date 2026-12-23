@@ -17,6 +17,9 @@ import { crearClienteRedis } from './infra/redis';
 import { TiempoReal } from './infra/tiempo-real';
 import { crearEventosDeActividades } from './modulos/actividades/actividades.eventos';
 import { ActividadesRepositorio } from './modulos/actividades/actividades.repositorio';
+import { AmigosRepositorio } from './modulos/amigos/amigos.repositorio';
+import { crearEventosDeAmigos } from './modulos/amigos/amigos.eventos';
+import { UsuariosRepositorio } from './modulos/usuarios/usuarios.repositorio';
 import { SesionesRepositorio } from './modulos/auth/sesiones.repositorio';
 import { NotificacionesRepositorio } from './modulos/notificaciones/notificaciones.repositorio';
 import { DIAS_DE_RETENCION, NotificacionesServicio } from './modulos/notificaciones/notificaciones.servicio';
@@ -34,6 +37,7 @@ import {
   conectarActualizacionesFinancieras,
   conectarActualizacionesDeActividades,
   conectarPushAndroid,
+  conectarSuscripcionesDeAmigos,
 } from './suscripciones';
 import { GastosNotificacionesObservador } from './modulos/gastos/gastos-notificaciones.observador';
 import type { EventoPago } from './modulos/pagos/pagos.eventos';
@@ -157,6 +161,7 @@ function iniciar(): void {
     notificaciones,
     pushAndroid,
     eventosActividades: crearEventosDeActividades(logger),
+    eventosAmigos: crearEventosDeAmigos(logger),
   };
   const desconectarActividades = conectarActualizacionesDeActividades(contexto.eventosActividades, tiempoReal);
   servidor.once('close', desconectarActividades);
@@ -169,6 +174,14 @@ function iniciar(): void {
     actividades: new ActividadesRepositorio(db),
     // CU11 paso 9: avisa al organizador por el CU40
     notificador: contexto.notificaciones,
+  });
+  // CU06: avisos de solicitudes de amistad y actualización en vivo de Amigos
+  conectarSuscripcionesDeAmigos(contexto.eventosAmigos, {
+    usuarios: new UsuariosRepositorio(db),
+    solicitudes: new AmigosRepositorio(db),
+    notificador: contexto.notificaciones,
+    avisador: tiempoReal,
+    logger,
   });
 
   // CU41: tareas programadas de inicio (cada 10 minutos) y archivado (23:55) de actividades.

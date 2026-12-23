@@ -5,6 +5,7 @@ import type { Config } from './config/env';
 import type { Logger } from './infra/logger';
 import type { VerificadorGoogle } from './infra/oauth';
 import type { EventosDeActividades } from './modulos/actividades/actividades.eventos';
+import type { EventosDeAmigos } from './modulos/amigos/amigos.eventos';
 import type { SesionesRepositorio } from './modulos/auth/sesiones.repositorio';
 import type { NotificacionesServicio } from './modulos/notificaciones/notificaciones.servicio';
 import type { PushServicio } from './modulos/notificaciones/push.servicio';
@@ -30,4 +31,6 @@ export interface Contexto {
   eventosPagos?: Observable<EventoPago>;
   /** Eventos de dominio de actividades (CU10, CU11 y CU41). Sus observadores se conectan en suscripciones.ts. */
   eventosActividades: EventosDeActividades;
+  /** Eventos de dominio de amigos (CU06). Sus observadores se conectan en suscripciones.ts. */
+  eventosAmigos: EventosDeAmigos;
 }

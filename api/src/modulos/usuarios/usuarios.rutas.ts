@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { crearRequiereSesion } from '../../comun/middlewares/requiereSesion';
 import type { Contexto } from '../../contexto';
 import { ActividadesRepositorio } from '../actividades/actividades.repositorio';
+import { AmigosRepositorio } from '../amigos/amigos.repositorio';
 import { DeportesRepositorio } from '../deportes/deportes.repositorio';
 import { ValoracionesRepositorio } from '../valoraciones/valoraciones.repositorio';
 import { UsuariosControlador } from './usuarios.controlador';
@@ -15,6 +16,7 @@ export function crearRutasUsuarios(contexto: Contexto): Router {
     deportes: new DeportesRepositorio(contexto.db),
     valoraciones: new ValoracionesRepositorio(contexto.db),
     actividades: new ActividadesRepositorio(contexto.db),
+    amigos: new AmigosRepositorio(contexto.db),
   });
   const controlador = new UsuariosControlador(servicio);
   const requiereSesion = crearRequiereSesion(contexto.sesiones);
