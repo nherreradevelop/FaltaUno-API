@@ -33,7 +33,7 @@ export interface DependenciasAmigos {
   /** RNF-14: aceptar, rechazar y cancelar bloquean la solicitud dentro de una transacción. */
   transaccion: <T>(operacion: (repositorio: RepositorioEnTransaccion) => Promise<T>) => Promise<T>;
   usuarios: Pick<UsuariosRepositorio, 'buscarPorId'>;
-  eventos: Pick<EventosDeAmigos, 'solicitudEnviada' | 'solicitudAceptada' | 'amistadCambiada'>;
+  eventos: Pick<EventosDeAmigos, 'solicitudEnviada' | 'solicitudAceptada' | 'solicitudCancelada' | 'amistadCambiada'>;
   logger: Pick<Logger, 'error'>;
   ahora?: () => Date;
 }
@@ -157,6 +157,8 @@ export class AmigosServicio {
         return solicitud.destinatarioId;
       }),
     );
+    // v3: después del commit se retira la notificación que había recibido el destinatario
+    this.dependencias.eventos.solicitudCancelada.notificar({ solicitudId, solicitanteId: usuarioId, destinatarioId });
     this.dependencias.eventos.amistadCambiada.notificar({ autorId: usuarioId, otroUsuarioId: destinatarioId });
   }
 

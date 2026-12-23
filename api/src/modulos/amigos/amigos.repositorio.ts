@@ -83,6 +83,12 @@ export class AmigosRepositorio {
     return resultado.rows[0] ? aAmistad(resultado.rows[0]) : null;
   }
 
+  /** CU06 FP paso 5 (v3): la solicitud tal como está ahora, sin bloquearla. Se usa fuera de transacciones. */
+  async buscarPorId(id: string): Promise<Amistad | null> {
+    const resultado = await this.db.query<FilaAmistad>(`SELECT ${COLUMNAS_AMISTAD} FROM amistad WHERE id = $1`, [id]);
+    return resultado.rows[0] ? aAmistad(resultado.rows[0]) : null;
+  }
+
   /**
    * CU06 A1, A2 y A4 (RNF-14): la solicitud bloqueada hasta el fin de la transacción, para que aceptar,
    * rechazar y cancelar no se pisen si ocurren a la vez. Solo usar dentro de una transacción.

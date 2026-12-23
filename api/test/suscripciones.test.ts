@@ -104,11 +104,13 @@ describe('CU11 – suscripciones', () => {
 describe('CU06 – suscripciones de amigos', () => {
   function preparar() {
     const eventos = crearEventosDeAmigos({ error: jest.fn() });
-    const notificador = { notificar: jest.fn().mockResolvedValue(undefined) };
+    const notificador = { notificar: jest.fn().mockResolvedValue(undefined), retirar: jest.fn().mockResolvedValue(undefined) };
     const emitirAUsuario = jest.fn();
     const usuarios = { buscarPorId: jest.fn().mockResolvedValue({ nombre: 'Ana Pérez' }) };
+    const solicitudes = { buscarPorId: jest.fn().mockResolvedValue({ estaPendiente: () => true }) };
     const cerrar = conectarSuscripcionesDeAmigos(eventos, {
       usuarios,
+      solicitudes,
       notificador,
       avisador: { emitirAUsuario },
       logger: { warn: jest.fn(), error: jest.fn() },
@@ -128,6 +130,13 @@ describe('CU06 – suscripciones de amigos', () => {
     eventos.solicitudAceptada.notificar({ solicitudId: 's-1', solicitanteId: 'ana', destinatarioId: 'bruno' });
     await terminarObservadores();
     expect(notificador.notificar).toHaveBeenCalledWith('ana', expect.objectContaining({ tipo: 'solicitudAmistadAceptada' }));
+  });
+
+  it('A4 paso 4 (v3): una solicitud cancelada retira la notificación del destinatario', async () => {
+    const { eventos, notificador } = preparar();
+    eventos.solicitudCancelada.notificar({ solicitudId: 's-1', solicitanteId: 'ana', destinatarioId: 'bruno' });
+    await terminarObservadores();
+    expect(notificador.retirar).toHaveBeenCalledWith('bruno', 'solicitudAmistad:s-1');
   });
 
   it('cualquier cambio avisa en vivo solo al otro usuario, sin datos, y deja de hacerlo al desuscribir', async () => {

@@ -11,6 +11,7 @@ import { crearClienteRedis } from './infra/redis';
 import { TiempoReal } from './infra/tiempo-real';
 import { crearEventosDeActividades } from './modulos/actividades/actividades.eventos';
 import { ActividadesRepositorio } from './modulos/actividades/actividades.repositorio';
+import { AmigosRepositorio } from './modulos/amigos/amigos.repositorio';
 import { crearEventosDeAmigos } from './modulos/amigos/amigos.eventos';
 import { UsuariosRepositorio } from './modulos/usuarios/usuarios.repositorio';
 import { SesionesRepositorio } from './modulos/auth/sesiones.repositorio';
@@ -139,6 +140,7 @@ function iniciar(): void {
   // CU06: avisos de solicitudes de amistad y actualización en vivo de Amigos
   conectarSuscripcionesDeAmigos(contexto.eventosAmigos, {
     usuarios: new UsuariosRepositorio(db),
+    solicitudes: new AmigosRepositorio(db),
     notificador: contexto.notificaciones,
     avisador: tiempoReal,
     logger,

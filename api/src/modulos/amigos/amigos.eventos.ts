@@ -15,6 +15,13 @@ export interface SolicitudAmistadAceptada {
   destinatarioId: string;
 }
 
+/** CU06 A4 (v3): quien la envió canceló la solicitud. Se emite después del commit. */
+export interface SolicitudAmistadCancelada {
+  solicitudId: string;
+  solicitanteId: string;
+  destinatarioId: string;
+}
+
 /**
  * CU06: cualquier cambio en el vínculo entre dos usuarios (enviar, aceptar, rechazar, cancelar o eliminar).
  * Sirve para que las pantallas de Amigos y el indicador del otro usuario se actualicen en vivo; no genera notificaciones (RN5).
@@ -33,6 +40,7 @@ export const EVENTO_AMIGOS_ACTUALIZADOS = 'amigos:actualizados';
 export interface EventosDeAmigos {
   solicitudEnviada: Observable<SolicitudAmistadEnviada>;
   solicitudAceptada: Observable<SolicitudAmistadAceptada>;
+  solicitudCancelada: Observable<SolicitudAmistadCancelada>;
   amistadCambiada: Observable<AmistadCambiada>;
 }
 
@@ -49,6 +57,12 @@ export function crearEventosDeAmigos(logger: Pick<Logger, 'error'>): EventosDeAm
       logger.error(
         { evento: 'observador_solicitud_amistad_aceptada_fallido', err: error, solicitudId: evento.solicitudId },
         'Falló un observador de solicitudAmistadAceptada',
+      ),
+    ),
+    solicitudCancelada: new Observable<SolicitudAmistadCancelada>((error, evento) =>
+      logger.error(
+        { evento: 'observador_solicitud_amistad_cancelada_fallido', err: error, solicitudId: evento.solicitudId },
+        'Falló un observador de solicitudAmistadCancelada',
       ),
     ),
     amistadCambiada: new Observable<AmistadCambiada>((error, evento) =>

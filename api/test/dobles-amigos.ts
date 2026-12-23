@@ -18,6 +18,7 @@ export interface AmistadGuardada {
 }
 
 type Metodos =
+  | 'buscarPorId'
   | 'buscarEntre'
   | 'bloquearPorId'
   | 'crearSolicitud'
@@ -41,6 +42,11 @@ export class AmigosEnMemoria implements Pick<AmigosRepositorio, Metodos> {
 
   async buscarEntre(usuarioA: string, usuarioB: string): Promise<Amistad | null> {
     const guardada = this.guardadas.find((a) => esElPar(a, usuarioA, usuarioB));
+    return guardada ? aEntidad(guardada) : null;
+  }
+
+  async buscarPorId(id: string): Promise<Amistad | null> {
+    const guardada = this.guardadas.find((a) => a.id === id);
     return guardada ? aEntidad(guardada) : null;
   }
 

@@ -2,7 +2,12 @@ import { AppError } from '../src/comun/errores';
 import { Observable } from '../src/comun/observable';
 import { validar } from '../src/comun/validacion';
 import { esquemaNuevaSolicitud, esquemaPaginaAmigos, TAMANO_PAGINA_AMIGOS } from '../src/modulos/amigos/amigos.dto';
-import type { AmistadCambiada, SolicitudAmistadAceptada, SolicitudAmistadEnviada } from '../src/modulos/amigos/amigos.eventos';
+import type {
+  AmistadCambiada,
+  SolicitudAmistadAceptada,
+  SolicitudAmistadCancelada,
+  SolicitudAmistadEnviada,
+} from '../src/modulos/amigos/amigos.eventos';
 import { AmigosServicio, type DependenciasAmigos } from '../src/modulos/amigos/amigos.servicio';
 import { crearUsuarioGuardado, UsuariosEnMemoria } from './dobles';
 import { AmigosEnMemoria, crearAmistadGuardada, type AmistadGuardada } from './dobles-amigos';
@@ -36,15 +41,18 @@ function preparar(guardadas: AmistadGuardada[] = [], cambios: Partial<Dependenci
   const enviadas: SolicitudAmistadEnviada[] = [];
   const aceptadas: SolicitudAmistadAceptada[] = [];
   const cambiadas: AmistadCambiada[] = [];
+  const canceladas: SolicitudAmistadCancelada[] = [];
   const alFallar = jest.fn();
   const eventos = {
     solicitudEnviada: new Observable<SolicitudAmistadEnviada>(alFallar),
     solicitudAceptada: new Observable<SolicitudAmistadAceptada>(alFallar),
+    solicitudCancelada: new Observable<SolicitudAmistadCancelada>(alFallar),
     amistadCambiada: new Observable<AmistadCambiada>(alFallar),
   };
   eventos.solicitudEnviada.suscribir((e) => void enviadas.push(e));
   eventos.solicitudAceptada.suscribir((e) => void aceptadas.push(e));
   eventos.amistadCambiada.suscribir((e) => void cambiadas.push(e));
+  eventos.solicitudCancelada.suscribir((e) => void canceladas.push(e));
   const logger = { error: jest.fn() };
 
   const servicio = new AmigosServicio({
@@ -56,7 +64,7 @@ function preparar(guardadas: AmistadGuardada[] = [], cambios: Partial<Dependenci
     ahora: () => AHORA,
     ...cambios,
   });
-  return { servicio, amigos, enviadas, aceptadas, cambiadas, logger };
+  return { servicio, amigos, enviadas, aceptadas, cambiadas, canceladas, logger };
 }
 
 const pendienteDeAnaABruno = () => crearAmistadGuardada({ id: 'solicitud-1', solicitanteId: ANA, destinatarioId: BRUNO });
@@ -314,9 +322,18 @@ describe('CU06 – Gestionar lista de amigos', () => {
       expect(cambiadas).toEqual([{ autorId: ANA, otroUsuarioId: BRUNO }]);
     });
 
-    it('A4: el destinatario no puede cancelarla → 404', async () => {
-      const { servicio } = preparar([pendienteDeAnaABruno()]);
+    it('A4 paso 4 (v3): emite solicitudCancelada para retirar la notificación del destinatario', async () => {
+      const { servicio, canceladas } = preparar([pendienteDeAnaABruno()]);
+      await servicio.cancelarSolicitud(ANA, 'solicitud-1');
+      await esperarObservadores();
+      expect(canceladas).toEqual([{ solicitudId: 'solicitud-1', solicitanteId: ANA, destinatarioId: BRUNO }]);
+    });
+
+    it('A4: el destinatario no puede cancelarla → 404 y no se retira ninguna notificación', async () => {
+      const { servicio, canceladas } = preparar([pendienteDeAnaABruno()]);
       await expect(servicio.cancelarSolicitud(BRUNO, 'solicitud-1')).rejects.toMatchObject({ codigo: 'SOLICITUD_NO_DISPONIBLE' });
+      await esperarObservadores();
+      expect(canceladas).toHaveLength(0);
     });
 
     it('A4 / RNF-14: si la aceptaron justo antes → 409 SOLICITUD_YA_ACEPTADA y la amistad sigue', async () => {
