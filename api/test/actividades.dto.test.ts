@@ -1,5 +1,5 @@
 import { validar } from '../src/comun/validacion';
-import { aFiltrosDeBusqueda, esquemaBusqueda } from '../src/modulos/actividades/actividades.dto';
+import { aFiltrosDeBusqueda, esquemaBusqueda, esquemaRemoverParticipante } from '../src/modulos/actividades/actividades.dto';
 
 function filtrosDe(query: Record<string, string>) {
   return aFiltrosDeBusqueda(validar(esquemaBusqueda, query));
@@ -89,5 +89,29 @@ describe('CU08 – Filtros de la búsqueda', () => {
     expect(() => filtrosDe({ departamentos: 'Buenos Aires' })).toThrow(expect.objectContaining({ estado: 400 }));
     expect(() => filtrosDe({ deportes: 'surf' })).toThrow(expect.objectContaining({ estado: 400 }));
     expect(() => filtrosDe({ desde: '14/11/2026' })).toThrow(expect.objectContaining({ estado: 400 }));
+  });
+});
+
+describe('CU31 – motivo de la remoción', () => {
+  it('es opcional: sin cuerpo o sin motivo queda null', () => {
+    expect(esquemaRemoverParticipante.parse({})).toEqual({ motivo: null });
+    expect(esquemaRemoverParticipante.parse({ motivo: null })).toEqual({ motivo: null });
+  });
+
+  it('un motivo vacío o solo con espacios cuenta como que no se indicó', () => {
+    expect(esquemaRemoverParticipante.parse({ motivo: '   ' })).toEqual({ motivo: null });
+  });
+
+  it('se recortan los espacios de los extremos', () => {
+    expect(esquemaRemoverParticipante.parse({ motivo: '  No vino  ' })).toEqual({ motivo: 'No vino' });
+  });
+
+  it('acepta hasta 200 caracteres y rechaza más', () => {
+    expect(esquemaRemoverParticipante.safeParse({ motivo: 'a'.repeat(200) }).success).toBe(true);
+    expect(esquemaRemoverParticipante.safeParse({ motivo: 'a'.repeat(201) }).success).toBe(false);
+  });
+
+  it('no acepta campos que no existen', () => {
+    expect(esquemaRemoverParticipante.safeParse({ motivo: 'x', usuarioId: 'otro' }).success).toBe(false);
   });
 });

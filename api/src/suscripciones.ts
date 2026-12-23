@@ -12,9 +12,10 @@ export function conectarMensajeria(eventos: Observable<EventoMensajeria>, observ
   };
 }
 import type { TiempoReal } from './infra/tiempo-real';
-import type { EventosDeActividades, ParticipanteUnido } from './modulos/actividades/actividades.eventos';
+import type { EventosDeActividades, ParticipanteRemovido, ParticipanteUnido } from './modulos/actividades/actividades.eventos';
 import type { ActividadesRepositorio } from './modulos/actividades/actividades.repositorio';
 import { crearAvisoAlOrganizador, type Notificador } from './modulos/actividades/aviso-al-organizador';
+import { crearAvisoDeRemocion, type NotificadorDeRemocion } from './modulos/actividades/aviso-de-remocion';
 import type { Observable } from './comun/observable';
 import type { AuditoriaObservador } from './modulos/auditoria/auditoria.observador';
 import type { EventoGasto } from './modulos/gastos/gastos.eventos';
@@ -40,7 +41,7 @@ interface DependenciasSuscripciones {
   logger: Pick<Logger, 'info' | 'warn' | 'error'>;
   actividades: Pick<ActividadesRepositorio, 'buscarDatosDelAviso'>;
   /** CU40: NotificacionesServicio. null mientras las notificaciones no estén disponibles. */
-  notificador: (Notificador & NotificadorDeArchivado) | null;
+  notificador: (Notificador & NotificadorDeArchivado & NotificadorDeRemocion) | null;
 }
 
 /**
@@ -53,6 +54,8 @@ export function conectarSuscripciones(contexto: DependenciasSuscripciones): () =
   const desuscripciones = [
     // CU11: deja rastro de cada incorporación para poder seguir el flujo en los logs
     eventosActividades.participanteUnido.suscribir((evento) => registrarParticipanteUnido(logger, evento)),
+    // CU31: deja rastro de cada remoción, sin el motivo (puede tener datos personales, RNF-09)
+    eventosActividades.participanteRemovido.suscribir((evento) => registrarParticipanteRemovido(logger, evento)),
   ];
 
   if (notificador !== null) {
@@ -61,6 +64,8 @@ export function conectarSuscripciones(contexto: DependenciasSuscripciones): () =
     desuscripciones.push(eventosActividades.participanteUnido.suscribir(avisoAlOrganizador));
     // CU41 paso 7 y CU32 A1: avisa a los participantes que la actividad se archivó y que pueden valorarse
     desuscripciones.push(eventosActividades.actividadArchivada.suscribir(crearAvisoDeArchivado({ notificador, logger })));
+    // CU31 paso 8 y ER2: avisa al participante removido, con el motivo si se indicó
+    desuscripciones.push(eventosActividades.participanteRemovido.suscribir(crearAvisoDeRemocion({ notificador, logger })));
   }
 
   return () => desuscripciones.forEach((desuscribir) => desuscribir());
@@ -68,6 +73,14 @@ export function conectarSuscripciones(contexto: DependenciasSuscripciones): () =
 
 function registrarParticipanteUnido(logger: Pick<Logger, 'info'>, evento: ParticipanteUnido): void {
   logger.info({ evento: 'participante_unido', ...evento }, 'Un usuario se unió a una actividad');
+}
+
+function registrarParticipanteRemovido(logger: Pick<Logger, 'info'>, evento: ParticipanteRemovido): void {
+  const { actividadId, usuarioId, cuposLiberados } = evento;
+  logger.info(
+    { evento: 'participante_removido', actividadId, usuarioId, cuposLiberados, conMotivo: evento.motivo !== null },
+    'El organizador removió a un participante',
+  );
 }
 
 /** CU10 → CU08: cada cliente vuelve a consultar con su sesión y filtros, sin difundir la actividad completa. */

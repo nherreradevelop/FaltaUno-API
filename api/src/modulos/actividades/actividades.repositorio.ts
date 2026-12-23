@@ -739,6 +739,74 @@ export class ActividadesRepositorio {
       ]);
     }
   }
+
+  /**
+   * CU31 paso 5: bloquea la actividad (RNF-14) y trae lo que hace falta para validar la remoción en una sola consulta:
+   * la actividad con sus cupos y la participación de la persona a remover. Va dentro de la transacción.
+   * Devuelve null si la actividad no existe.
+   */
+  async bloquearParaRemocion(actividadId: string, usuarioIdARemover: string): Promise<ActividadParaRemocion | null> {
+    const bloqueo = await this.db.query<{ id: string }>('SELECT id FROM actividad WHERE id = $1 FOR UPDATE', [actividadId]);
+    if (bloqueo.rows.length === 0) {
+      return null;
+    }
+
+    const resultado = await this.db.query<FilaParaRemocion>(
+      `SELECT a.id, a.nombre, a.deporte_id, d.nombre AS deporte_nombre, a.estado, a.fecha_hora_inicio, a.nivel,
+              a.descripcion, a.origen_direccion, a.origen_lat, a.origen_lng, a.destino_direccion, a.destino_lat,
+              a.destino_lng, a.departamento, a.cupo_maximo, a.costo_estimado, a.organizador_id,
+              (SELECT count(*) FROM participacion p WHERE p.actividad_id = a.id)
+                + (SELECT count(*) FROM invitado_externo ie
+                   JOIN participacion p ON p.id = ie.participacion_id
+                   WHERE p.actividad_id = a.id) AS cupos_ocupados,
+              r.id IS NOT NULL AS participa,
+              r.id AS participacion_id,
+              COALESCE(r.es_organizador, FALSE) AS es_organizador,
+              (SELECT count(*) FROM invitado_externo ie WHERE ie.participacion_id = r.id) AS cantidad_invitados
+       FROM actividad a
+       JOIN deporte d ON d.id = a.deporte_id
+       LEFT JOIN participacion r ON r.actividad_id = a.id AND r.usuario_id = $2
+       WHERE a.id = $1`,
+      [actividadId, usuarioIdARemover],
+    );
+    const fila = resultado.rows[0];
+    return {
+      actividad: aActividadParaIncorporacion(fila),
+      removido: {
+        participacionId: fila.participacion_id,
+        participa: fila.participa,
+        esOrganizador: fila.es_organizador,
+        cantidadInvitados: Number(fila.cantidad_invitados),
+      },
+    };
+  }
+
+  /**
+   * CU31 paso 6 y RN4: quita la participación; sus invitados externos se borran con ella (ON DELETE CASCADE).
+   * Devuelve false si ya no existía. Va dentro de la transacción.
+   */
+  async eliminarParticipacion(participacionId: string): Promise<boolean> {
+    const resultado = await this.db.query('DELETE FROM participacion WHERE id = $1 AND NOT es_organizador', [participacionId]);
+    return resultado.rowCount === 1;
+  }
+}
+
+/** CU31 paso 5: la actividad bloqueada y la participación de la persona a remover. */
+export interface ActividadParaRemocion {
+  actividad: Actividad;
+  removido: {
+    /** null si la persona no forma parte de la actividad (E1). */
+    participacionId: string | null;
+    participa: boolean;
+    esOrganizador: boolean;
+    cantidadInvitados: number;
+  };
+}
+
+interface FilaParaRemocion extends FilaParaIncorporacion {
+  participacion_id: string | null;
+  es_organizador: boolean;
+  cantidad_invitados: string; // count() devuelve bigint, que pg entrega como texto
 }
 
 /** CU11 paso 9: nombres para el texto del aviso. El silencio (RN14) lo aplica NotificacionesServicio (CU20 RN2). */

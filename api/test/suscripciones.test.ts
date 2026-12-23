@@ -149,3 +149,36 @@ describe('CU06 – suscripciones de amigos', () => {
     expect(emitirAUsuario).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('CU31 – suscripciones', () => {
+  const evento = { actividadId: 'a', nombreActividad: 'Vóley', usuarioId: 'u', motivo: 'dato privado', cuposLiberados: 2 };
+
+  function preparar(notificador: { notificar: jest.Mock } | null) {
+    const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
+    const eventosActividades = crearEventosDeActividades(logger);
+    const actividades = { buscarDatosDelAviso: jest.fn() };
+    const desuscribir = conectarSuscripciones({ eventosActividades, logger, actividades, notificador });
+    return { logger, eventosActividades, desuscribir };
+  }
+
+  it('participanteRemovido queda en el log sin el motivo (RNF-09)', async () => {
+    const { logger, eventosActividades } = preparar(null);
+
+    eventosActividades.participanteRemovido.notificar(evento);
+    await terminarObservadores();
+    expect(logger.info).toHaveBeenCalledWith(
+      { evento: 'participante_removido', actividadId: 'a', usuarioId: 'u', cuposLiberados: 2, conMotivo: true },
+      expect.any(String),
+    );
+    expect(JSON.stringify(logger.info.mock.calls)).not.toContain('dato privado');
+  });
+
+  it('con el notificador del CU40, participanteRemovido avisa al removido', async () => {
+    const notificador = { notificar: jest.fn().mockResolvedValue(undefined) };
+    const { eventosActividades } = preparar(notificador);
+
+    eventosActividades.participanteRemovido.notificar(evento);
+    await terminarObservadores();
+    expect(notificador.notificar).toHaveBeenCalledWith('u', expect.objectContaining({ tipo: 'participanteRemovido' }));
+  });
+});
