@@ -79,6 +79,7 @@ integracion('CU26 pagos HTTP/SQL reales y retención', () => {
     db = new Pool({ connectionString: destino, options: `-c search_path=${esquema},public`, max: 8 });
     for (const archivo of [
       '001_esquema_inicial.sql',
+      '013_cu31_historico_de_participaciones.sql',
       '004_cu10_origen_opcional_destino_provisional.sql',
       '005_cu23_cu24_cu25_gastos.sql',
       '006_notificaciones_gastos.sql',

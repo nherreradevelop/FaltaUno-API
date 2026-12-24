@@ -31,6 +31,9 @@ integracion('CU08 dashboard – secciones con PostgreSQL real', () => {
     await administrador.query(`CREATE SCHEMA ${esquema}`);
     db = new Pool({ connectionString: destino, options: `-c search_path=${esquema},public` });
     await db.query(readFileSync(path.resolve(__dirname, '../../db/migrations/001_esquema_inicial.sql'), 'utf8'));
+    await db.query(
+      readFileSync(path.resolve(__dirname, '../../db/migrations/013_cu31_historico_de_participaciones.sql'), 'utf8'),
+    );
     await db.query('ALTER TABLE deporte ADD COLUMN icono TEXT');
     await db.query(
       readFileSync(path.resolve(__dirname, '../../db/migrations/004_cu10_origen_opcional_destino_provisional.sql'), 'utf8'),

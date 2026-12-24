@@ -24,6 +24,7 @@ async function iniciar() {
   const db = new Pool({ connectionString: postgres, options: `-c search_path=${esquema},public` });
   for (const nombre of [
     '001_esquema_inicial.sql',
+    '013_cu31_historico_de_participaciones.sql',
     '003_indice_participacion_actividad.sql',
     '004_cu10_origen_opcional_destino_provisional.sql',
     '005_cu23_cu24_cu25_gastos.sql',

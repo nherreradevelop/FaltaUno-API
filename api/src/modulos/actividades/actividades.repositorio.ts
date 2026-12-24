@@ -261,14 +261,14 @@ export class ActividadesRepositorio {
     }>(
       `SELECT a.id, a.nombre, a.deporte_id, d.nombre AS deporte_nombre, a.estado, a.fecha_hora_inicio,
               a.departamento, p.es_organizador, a.cupo_maximo,
-              (SELECT count(*) FROM participacion pa WHERE pa.actividad_id = a.id)
+              (SELECT count(*) FROM participacion pa WHERE pa.actividad_id = a.id AND pa.fecha_salida IS NULL)
                 + (SELECT count(*) FROM invitado_externo ie
                    JOIN participacion pi ON pi.id = ie.participacion_id
-                   WHERE pi.actividad_id = a.id) AS cupos_ocupados
+                   WHERE pi.actividad_id = a.id AND pi.fecha_salida IS NULL) AS cupos_ocupados
        FROM participacion p
        JOIN actividad a ON a.id = p.actividad_id
        JOIN deporte d ON d.id = a.deporte_id
-       WHERE p.usuario_id = $1 AND a.estado = ANY($2)
+       WHERE p.usuario_id = $1 AND p.fecha_salida IS NULL AND a.estado = ANY($2)
        ORDER BY a.fecha_hora_inicio ASC, a.id ASC
        LIMIT $3 OFFSET $4`,
       [usuarioId, [...estados], tamanoPagina + 1, (pagina - 1) * tamanoPagina],
@@ -296,7 +296,7 @@ export class ActividadesRepositorio {
          SELECT 1
          FROM participacion p
          JOIN actividad a ON a.id = p.actividad_id
-         WHERE p.usuario_id = $1 AND a.estado = 'iniciada'
+         WHERE p.usuario_id = $1 AND p.fecha_salida IS NULL AND a.estado = 'iniciada'
            AND a.fecha_hora_inicio >= (date_trunc('day', $2::timestamptz AT TIME ZONE $3) AT TIME ZONE $3)
            AND a.fecha_hora_inicio < ((date_trunc('day', $2::timestamptz AT TIME ZONE $3) + interval '1 day') AT TIME ZONE $3)
        ) AS hay_actividades`,
@@ -325,7 +325,7 @@ export class ActividadesRepositorio {
        FROM participacion p
        JOIN actividad a ON a.id = p.actividad_id
        JOIN deporte d ON d.id = a.deporte_id
-       WHERE p.usuario_id = $1 AND a.estado = 'iniciada'
+       WHERE p.usuario_id = $1 AND p.fecha_salida IS NULL AND a.estado = 'iniciada'
        ORDER BY a.fecha_hora_inicio DESC, a.id DESC
        LIMIT $2 OFFSET $3`,
       [usuarioId, tamanoPagina + 1, (pagina - 1) * tamanoPagina],
@@ -354,7 +354,7 @@ export class ActividadesRepositorio {
        FROM participacion p
        JOIN actividad a ON a.id = p.actividad_id
        JOIN deporte d ON d.id = a.deporte_id
-       WHERE p.usuario_id = $1 AND a.estado = ANY($2)
+       WHERE p.usuario_id = $1 AND p.fecha_salida IS NULL AND a.estado = ANY($2)
        ORDER BY a.fecha_hora_inicio DESC, a.id DESC
        LIMIT $3 OFFSET $4`,
       [usuarioId, ESTADOS_DEL_HISTORIAL, tamanoPagina + 1, desplazamiento],
@@ -380,12 +380,12 @@ export class ActividadesRepositorio {
               ip.datos_ambientales AS pronostico_datos_ambientales,
               ip.interpretacion_disponible AS pronostico_interpretacion_disponible,
               ip.fecha_generacion AS pronostico_fecha_generacion,
-              (SELECT count(*) FROM participacion p WHERE p.actividad_id = a.id)
+              (SELECT count(*) FROM participacion p WHERE p.actividad_id = a.id AND p.fecha_salida IS NULL)
                 + (SELECT count(*) FROM invitado_externo ie
                    JOIN participacion p ON p.id = ie.participacion_id
-                   WHERE p.actividad_id = a.id) AS cupos_ocupados,
-              EXISTS (SELECT 1 FROM participacion p WHERE p.actividad_id = a.id AND p.usuario_id = $2) AS participa,
-              (SELECT p.silenciada FROM participacion p WHERE p.actividad_id = a.id AND p.usuario_id = $2) AS silenciada
+                   WHERE p.actividad_id = a.id AND p.fecha_salida IS NULL) AS cupos_ocupados,
+              EXISTS (SELECT 1 FROM participacion p WHERE p.actividad_id = a.id AND p.fecha_salida IS NULL AND p.usuario_id = $2) AS participa,
+              (SELECT p.silenciada FROM participacion p WHERE p.actividad_id = a.id AND p.fecha_salida IS NULL AND p.usuario_id = $2) AS silenciada
        FROM actividad a
        JOIN deporte d ON d.id = a.deporte_id
        LEFT JOIN usuario o ON o.id = a.organizador_id AND o.estado = 'activo'
@@ -404,7 +404,7 @@ export class ActividadesRepositorio {
   async buscarRelacion(actividadId: string, usuarioId: string): Promise<RelacionConActividad> {
     const resultado = await this.db.query<RelacionConActividad>(
       `SELECT EXISTS (SELECT 1 FROM actividad WHERE id = $1) AS existe,
-              EXISTS (SELECT 1 FROM participacion WHERE actividad_id = $1 AND usuario_id = $2) AS participa`,
+              EXISTS (SELECT 1 FROM participacion WHERE actividad_id = $1 AND usuario_id = $2 AND fecha_salida IS NULL) AS participa`,
       [actividadId, usuarioId],
     );
     return resultado.rows[0] ?? { existe: false, participa: false };
@@ -422,7 +422,7 @@ export class ActividadesRepositorio {
               p.punto_partida_direccion, p.punto_partida_lat, p.punto_partida_lng
        FROM participacion p
        LEFT JOIN usuario u ON u.id = p.usuario_id AND u.estado = 'activo'
-       WHERE p.actividad_id = $1
+       WHERE p.actividad_id = $1 AND p.fecha_salida IS NULL
        ORDER BY p.es_organizador DESC, p.fecha_union, p.id
        LIMIT $2 OFFSET $3`,
       [actividadId, tamanoPagina + 1, desplazamiento],
@@ -496,10 +496,10 @@ export class ActividadesRepositorio {
          SELECT ROUND(AVG(v.puntaje), 2) AS promedio FROM valoracion v WHERE v.evaluado_id = a.organizador_id
        ) valoracion_organizador ON true
        CROSS JOIN LATERAL (
-         SELECT (SELECT count(*) FROM participacion p WHERE p.actividad_id = a.id)
+         SELECT (SELECT count(*) FROM participacion p WHERE p.actividad_id = a.id AND p.fecha_salida IS NULL)
               + (SELECT count(*) FROM invitado_externo ie
                  JOIN participacion p ON p.id = ie.participacion_id
-                 WHERE p.actividad_id = a.id) AS cupos_ocupados
+                 WHERE p.actividad_id = a.id AND p.fecha_salida IS NULL) AS cupos_ocupados
        ) ocupacion
        WHERE ${consulta.condiciones.join('\n         AND ')}
        ORDER BY ${orden}
@@ -519,7 +519,7 @@ export class ActividadesRepositorio {
       `SELECT count(*) AS cantidad
        FROM participacion p
        JOIN actividad a ON a.id = p.actividad_id
-       WHERE p.usuario_id = $1 AND a.estado = ANY($2)`,
+       WHERE p.usuario_id = $1 AND p.fecha_salida IS NULL AND a.estado = ANY($2)`,
       [usuarioId, ESTADOS_DEL_HISTORIAL],
     );
     return Number(resultado.rows[0]?.cantidad ?? 0);
@@ -557,9 +557,9 @@ export class ActividadesRepositorio {
       destino_provisional: boolean;
     }>(
       `SELECT a.id, a.nombre, a.cupo_maximo, a.destino_provisional, (a.costo_estimado * 100)::bigint::text AS costo_centavos,
-        (SELECT count(*)::integer FROM participacion p WHERE p.actividad_id = a.id) +
+        (SELECT count(*)::integer FROM participacion p WHERE p.actividad_id = a.id AND p.fecha_salida IS NULL) +
         (SELECT count(*)::integer FROM invitado_externo i JOIN participacion p ON p.id = i.participacion_id
-          WHERE p.actividad_id = a.id) AS cantidad
+          WHERE p.actividad_id = a.id AND p.fecha_salida IS NULL) AS cantidad
        FROM actividad a WHERE a.id = $1 AND a.organizador_id = $2`,
       [id, usuarioId],
     );
@@ -657,11 +657,11 @@ export class ActividadesRepositorio {
       `SELECT a.id, a.nombre, a.deporte_id, d.nombre AS deporte_nombre, a.estado, a.fecha_hora_inicio, a.nivel,
               a.descripcion, a.origen_direccion, a.origen_lat, a.origen_lng, a.destino_direccion, a.destino_lat,
               a.destino_lng, a.departamento, a.cupo_maximo, a.costo_estimado, a.organizador_id,
-              (SELECT count(*) FROM participacion p WHERE p.actividad_id = a.id)
+              (SELECT count(*) FROM participacion p WHERE p.actividad_id = a.id AND p.fecha_salida IS NULL)
                 + (SELECT count(*) FROM invitado_externo ie
                    JOIN participacion p ON p.id = ie.participacion_id
-                   WHERE p.actividad_id = a.id) AS cupos_ocupados,
-              EXISTS (SELECT 1 FROM participacion p WHERE p.actividad_id = a.id AND p.usuario_id = $2) AS participa
+                   WHERE p.actividad_id = a.id AND p.fecha_salida IS NULL) AS cupos_ocupados,
+              EXISTS (SELECT 1 FROM participacion p WHERE p.actividad_id = a.id AND p.fecha_salida IS NULL AND p.usuario_id = $2) AS participa
        FROM actividad a
        JOIN deporte d ON d.id = a.deporte_id
        WHERE a.id = $1`,
@@ -699,7 +699,7 @@ export class ActividadesRepositorio {
    */
   async cambiarSilencio(actividadId: string, usuarioId: string, silenciada: boolean): Promise<boolean> {
     const resultado = await this.db.query(
-      `UPDATE participacion SET silenciada = $3 WHERE actividad_id = $1 AND usuario_id = $2`,
+      `UPDATE participacion SET silenciada = $3 WHERE actividad_id = $1 AND usuario_id = $2 AND fecha_salida IS NULL`,
       [actividadId, usuarioId, silenciada],
     );
     return resultado.rowCount === 1;
@@ -708,7 +708,7 @@ export class ActividadesRepositorio {
   /** CU20 RN2 y RN3: se consulta antes de despachar cada aviso originado por la actividad. Usa uk_participacion. */
   async estaSilenciada(usuarioId: string, actividadId: string): Promise<boolean> {
     const resultado = await this.db.query<{ silenciada: boolean }>(
-      `SELECT silenciada FROM participacion WHERE actividad_id = $1 AND usuario_id = $2`,
+      `SELECT silenciada FROM participacion WHERE actividad_id = $1 AND usuario_id = $2 AND fecha_salida IS NULL`,
       [actividadId, usuarioId],
     );
     return resultado.rows[0]?.silenciada ?? false;
@@ -755,17 +755,17 @@ export class ActividadesRepositorio {
       `SELECT a.id, a.nombre, a.deporte_id, d.nombre AS deporte_nombre, a.estado, a.fecha_hora_inicio, a.nivel,
               a.descripcion, a.origen_direccion, a.origen_lat, a.origen_lng, a.destino_direccion, a.destino_lat,
               a.destino_lng, a.departamento, a.cupo_maximo, a.costo_estimado, a.organizador_id,
-              (SELECT count(*) FROM participacion p WHERE p.actividad_id = a.id)
+              (SELECT count(*) FROM participacion p WHERE p.actividad_id = a.id AND p.fecha_salida IS NULL)
                 + (SELECT count(*) FROM invitado_externo ie
                    JOIN participacion p ON p.id = ie.participacion_id
-                   WHERE p.actividad_id = a.id) AS cupos_ocupados,
+                   WHERE p.actividad_id = a.id AND p.fecha_salida IS NULL) AS cupos_ocupados,
               r.id IS NOT NULL AS participa,
               r.id AS participacion_id,
               COALESCE(r.es_organizador, FALSE) AS es_organizador,
               (SELECT count(*) FROM invitado_externo ie WHERE ie.participacion_id = r.id) AS cantidad_invitados
        FROM actividad a
        JOIN deporte d ON d.id = a.deporte_id
-       LEFT JOIN participacion r ON r.actividad_id = a.id AND r.usuario_id = $2
+       LEFT JOIN participacion r ON r.actividad_id = a.id AND r.usuario_id = $2 AND r.fecha_salida IS NULL
        WHERE a.id = $1`,
       [actividadId, usuarioIdARemover],
     );
@@ -782,11 +782,16 @@ export class ActividadesRepositorio {
   }
 
   /**
-   * CU31 paso 6 y RN4: quita la participación; sus invitados externos se borran con ella (ON DELETE CASCADE).
-   * Devuelve false si ya no existía. Va dentro de la transacción.
+   * CU31 paso 6 y RN4: baja lógica. La fila queda como histórico, con la fecha y el motivo de salida, y sus invitados
+   * externos quedan con ella; desde ahí ni la persona ni sus invitados cuentan en los cupos ni en las listas.
+   * Devuelve false si la participación ya no estaba vigente. Va dentro de la transacción.
    */
-  async eliminarParticipacion(participacionId: string): Promise<boolean> {
-    const resultado = await this.db.query('DELETE FROM participacion WHERE id = $1 AND NOT es_organizador', [participacionId]);
+  async registrarSalida(participacionId: string, motivo: string | null): Promise<boolean> {
+    const resultado = await this.db.query(
+      `UPDATE participacion SET fecha_salida = now(), motivo_salida = $2
+       WHERE id = $1 AND NOT es_organizador AND fecha_salida IS NULL`,
+      [participacionId, motivo],
+    );
     return resultado.rowCount === 1;
   }
 }
@@ -947,7 +952,7 @@ function agregarFiltros(consulta: ConsultaConFiltros, filtros: FiltrosDeBusqueda
     if (!usuarioId) throw new Error('La búsqueda por grupo requiere el usuario autenticado.');
     const usuario = consulta.parametro(usuarioId);
     const participa = `EXISTS (SELECT 1 FROM participacion propia
-      WHERE propia.actividad_id = a.id AND propia.usuario_id = ${usuario})`;
+      WHERE propia.actividad_id = a.id AND propia.usuario_id = ${usuario} AND propia.fecha_salida IS NULL)`;
     if (filtros.grupo === 'gestionando') {
       consulta.condiciones.push(`a.organizador_id = ${usuario}`);
     } else {

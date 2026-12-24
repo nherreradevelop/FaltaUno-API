@@ -58,6 +58,9 @@ integracion('CU42 – HTTP y PostgreSQL', () => {
     await admin.query(`CREATE SCHEMA ${esquema}`);
     db = new Pool({ connectionString: destino, options: `-c search_path=${esquema},public` });
     await db.query(readFileSync(path.resolve(__dirname, '../../db/migrations/001_esquema_inicial.sql'), 'utf8'));
+    await db.query(
+      readFileSync(path.resolve(__dirname, '../../db/migrations/013_cu31_historico_de_participaciones.sql'), 'utf8'),
+    );
     await db.query('ALTER TABLE deporte ADD COLUMN icono TEXT');
     for (const id of [yo, otro, vacio]) {
       await db.query('INSERT INTO usuario (id,nombre,email,verificado) VALUES ($1,$2,$3,TRUE)', [id, id, `${id}@test.invalid`]);

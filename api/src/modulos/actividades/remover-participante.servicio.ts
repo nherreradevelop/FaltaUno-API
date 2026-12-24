@@ -10,7 +10,7 @@ import type { EstadosActividadesServicio } from '../estados-actividades/estados-
 /** Solo lo que usa este servicio: permite probarlo con dobles en memoria. */
 export interface DependenciasRemoverParticipante {
   transaccion: <T>(
-    operacion: (repositorio: Pick<ActividadesRepositorio, 'bloquearParaRemocion' | 'eliminarParticipacion'>) => Promise<T>,
+    operacion: (repositorio: Pick<ActividadesRepositorio, 'bloquearParaRemocion' | 'registrarSalida'>) => Promise<T>,
   ) => Promise<T>;
   eventos: Pick<EventosDeActividades, 'participanteRemovido'>;
   logger: Pick<Logger, 'error'>;
@@ -71,7 +71,7 @@ export class RemoverParticipanteServicio {
     usuarioIdARemover: string,
     datos: DatosRemoverParticipante,
   ): Promise<RemocionDto> {
-    const remocion = await this.registrarOIniciar(organizadorId, actividadId, usuarioIdARemover);
+    const remocion = await this.registrarOIniciar(organizadorId, actividadId, usuarioIdARemover, datos.motivo);
 
     this.dependencias.eventos.participanteRemovido.notificar({
       actividadId,
@@ -91,9 +91,10 @@ export class RemoverParticipanteServicio {
     organizadorId: string,
     actividadId: string,
     usuarioIdARemover: string,
+    motivoDeSalida: string | null,
   ): Promise<RemocionRegistrada> {
     try {
-      return await this.registrar(organizadorId, actividadId, usuarioIdARemover);
+      return await this.registrar(organizadorId, actividadId, usuarioIdARemover, motivoDeSalida);
     } catch (error) {
       const yaNoAdmite = error instanceof AppError && error.codigo === RECHAZOS.yaNoAdmiteCambios.codigo;
       if (yaNoAdmite) {
@@ -104,7 +105,12 @@ export class RemoverParticipanteServicio {
   }
 
   /** FP pasos 5 y 6 en una sola transacción, con la actividad bloqueada (RNF-14). */
-  private async registrar(organizadorId: string, actividadId: string, usuarioIdARemover: string): Promise<RemocionRegistrada> {
+  private async registrar(
+    organizadorId: string,
+    actividadId: string,
+    usuarioIdARemover: string,
+    motivoDeSalida: string | null,
+  ): Promise<RemocionRegistrada> {
     try {
       return await this.dependencias.transaccion(async (repositorio) => {
         const encontrada = await repositorio.bloquearParaRemocion(actividadId, usuarioIdARemover);
@@ -113,18 +119,18 @@ export class RemoverParticipanteServicio {
         }
         const { actividad, removido } = encontrada;
 
-        const motivo = actividad.motivoSinRemocion(organizadorId, removido, this.ahora());
-        if (motivo !== null) {
-          throw rechazo(motivo);
+        const rechazoPor = actividad.motivoSinRemocion(organizadorId, removido, this.ahora());
+        if (rechazoPor !== null) {
+          throw rechazo(rechazoPor);
         }
 
-        // La actividad está bloqueada, así que la participación no puede desaparecer entre la consulta y el borrado
-        const eliminada =
-          removido.participacionId !== null && (await repositorio.eliminarParticipacion(removido.participacionId));
-        if (!eliminada) {
+        // La actividad está bloqueada, así que la participación no puede desaparecer entre la consulta y la baja
+        const salidaRegistrada =
+          removido.participacionId !== null && (await repositorio.registrarSalida(removido.participacionId, motivoDeSalida));
+        if (!salidaRegistrada) {
           throw rechazo('yaNoParticipa');
         }
-        // Pendiente: CU16 – el acceso al chat sale de la participación: al borrarla, deja de tenerlo (RN5)
+        // Pendiente: CU16 – el acceso al chat sale de la participación vigente (fecha_salida IS NULL): al salir, deja de tenerlo (RN5)
         // Pendiente: CU22 – retirar su punto de partida del trayecto estimado (paso 7, flujo A5)
 
         const cuposLiberados = 1 + removido.cantidadInvitados; // RN4: el participante y cada invitado externo

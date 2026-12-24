@@ -55,7 +55,7 @@ export class ValoracionesRepositorio {
   async buscarActividadParaValorar(actividadId: string, usuarioId: string): Promise<ActividadParaValorar | null> {
     const resultado = await this.db.query<{ estado: EstadoActividad; participa: boolean }>(
       `SELECT a.estado,
-              EXISTS (SELECT 1 FROM participacion p WHERE p.actividad_id = a.id AND p.usuario_id = $2) AS participa
+              EXISTS (SELECT 1 FROM participacion p WHERE p.actividad_id = a.id AND p.usuario_id = $2 AND p.fecha_salida IS NULL) AS participa
        FROM actividad a
        WHERE a.id = $1`,
       [actividadId, usuarioId],
@@ -67,7 +67,7 @@ export class ValoracionesRepositorio {
   /** CU21 RN1: si el usuario participó de la actividad. */
   async participo(actividadId: string, usuarioId: string): Promise<boolean> {
     const resultado = await this.db.query<{ participo: boolean }>(
-      `SELECT EXISTS (SELECT 1 FROM participacion WHERE actividad_id = $1 AND usuario_id = $2) AS participo`,
+      `SELECT EXISTS (SELECT 1 FROM participacion WHERE actividad_id = $1 AND usuario_id = $2 AND fecha_salida IS NULL) AS participo`,
       [actividadId, usuarioId],
     );
     return resultado.rows[0]?.participo ?? false;
@@ -84,7 +84,7 @@ export class ValoracionesRepositorio {
        FROM participacion p
        JOIN usuario u ON u.id = p.usuario_id AND u.estado = 'activo'
        LEFT JOIN valoracion v ON v.actividad_id = p.actividad_id AND v.evaluador_id = $2 AND v.evaluado_id = u.id
-       WHERE p.actividad_id = $1 AND p.usuario_id <> $2
+       WHERE p.actividad_id = $1 AND p.usuario_id <> $2 AND p.fecha_salida IS NULL
        ORDER BY p.es_organizador DESC, p.fecha_union, p.id`,
       [actividadId, evaluadorId],
     );

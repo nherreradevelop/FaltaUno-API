@@ -14,7 +14,7 @@
 INSERT INTO participacion (actividad_id, usuario_id, es_organizador, fecha_union) VALUES
   ('00000000-0000-4000-9100-000000000004', '00000000-0000-4000-8000-000000000004', FALSE, now() - interval '7 days'),
   ('00000000-0000-4000-9100-000000000004', '00000000-0000-4000-8000-000000000002', FALSE, now() - interval '6 days')
-ON CONFLICT (actividad_id, usuario_id) WHERE usuario_id IS NOT NULL DO NOTHING;
+ON CONFLICT (actividad_id, usuario_id) WHERE usuario_id IS NOT NULL AND fecha_salida IS NULL DO NOTHING;
 
 DELETE FROM valoracion
 WHERE evaluador_id = '00000000-0000-4000-8000-000000000001'

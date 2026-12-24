@@ -69,7 +69,7 @@ export class EstadosActividadesRepositorio {
   async buscarParticipantes(actividadId: string): Promise<string[]> {
     const resultado = await this.db.query<{ usuario_id: string }>(
       `SELECT usuario_id FROM participacion
-       WHERE actividad_id = $1 AND usuario_id IS NOT NULL
+       WHERE actividad_id = $1 AND usuario_id IS NOT NULL AND fecha_salida IS NULL
        ORDER BY fecha_union`,
       [actividadId],
     );

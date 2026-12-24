@@ -49,7 +49,11 @@ integracion('CU41 – EstadosActividadesRepositorio con PostgreSQL', () => {
     await administrador.query('CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA public');
     await administrador.query(`CREATE SCHEMA ${esquema}`);
     db = new Pool({ connectionString: postgresUrl, options: `-c search_path=${esquema},public`, max: 2 });
-    for (const migracion of ['001_esquema_inicial.sql', '003_indice_participacion_actividad.sql']) {
+    for (const migracion of [
+      '001_esquema_inicial.sql',
+      '003_indice_participacion_actividad.sql',
+      '013_cu31_historico_de_participaciones.sql',
+    ]) {
       await db.query(readFileSync(path.resolve(__dirname, '../../db/migrations', migracion), 'utf8'));
     }
     await db.query(

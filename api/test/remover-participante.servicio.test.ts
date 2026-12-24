@@ -22,15 +22,15 @@ interface Escenario {
   esOrganizador?: boolean;
   cantidadInvitados?: number;
   existe?: boolean;
-  /** El borrado no encuentra la fila (no debería pasar con la actividad bloqueada, pero se contempla). */
-  noBorra?: boolean;
+  /** La baja no encuentra la participación vigente (no debería pasar con la actividad bloqueada, pero se contempla). */
+  noRegistra?: boolean;
   falla?: Error;
   ahora?: Date;
 }
 
-/** Doble en memoria de la transacción: guarda qué participación se borró. */
+/** Doble en memoria de la transacción: guarda qué participación salió y con qué motivo. */
 function preparar(escenario: Escenario = {}) {
-  const borradas: string[] = [];
+  const salidas: { participacionId: string; motivo: string | null }[] = [];
   const eventosRecibidos: ParticipanteRemovido[] = [];
   const logger = { error: jest.fn() };
   const eventos = crearEventosDeActividades(logger);
@@ -54,10 +54,10 @@ function preparar(escenario: Escenario = {}) {
   };
   const repositorio = {
     bloquearParaRemocion: jest.fn(async () => (escenario.existe === false ? null : encontrada)),
-    eliminarParticipacion: jest.fn(async (participacionId: string) => {
+    registrarSalida: jest.fn(async (participacionId: string, motivo: string | null) => {
       if (escenario.falla) throw escenario.falla;
-      if (escenario.noBorra) return false;
-      borradas.push(participacionId);
+      if (escenario.noRegistra) return false;
+      salidas.push({ participacionId, motivo });
       return true;
     }),
   };
@@ -72,7 +72,7 @@ function preparar(escenario: Escenario = {}) {
     servicio: new RemoverParticipanteServicio(dependencias),
     dependencias,
     repositorio,
-    borradas,
+    salidas,
     eventosRecibidos,
     logger,
   };
@@ -97,12 +97,12 @@ async function codigoDeError(promesa: Promise<unknown>): Promise<string> {
 
 describe('CU31 – Remover a un participante', () => {
   it('FP: quita la participación, devuelve los cupos actualizados y avisa después del commit', async () => {
-    const { servicio, borradas, eventosRecibidos } = preparar({ cupoMaximo: 6, cuposOcupados: 4 });
+    const { servicio, salidas, eventosRecibidos } = preparar({ cupoMaximo: 6, cuposOcupados: 4 });
 
     const resultado = await servicio.remover(ORGANIZADORA, ACTIVIDAD_ID, PARTICIPANTE, datos());
 
     expect(resultado).toEqual({ actividadId: ACTIVIDAD_ID, cupoMaximo: 6, cuposOcupados: 3, cuposLibres: 3 });
-    expect(borradas).toEqual([PARTICIPACION]);
+    expect(salidas).toEqual([{ participacionId: PARTICIPACION, motivo: null }]);
     await terminarObservadores();
     expect(eventosRecibidos).toEqual([
       {
@@ -125,22 +125,24 @@ describe('CU31 – Remover a un participante', () => {
     expect(eventosRecibidos[0].cuposLiberados).toBe(3);
   });
 
-  it('Paso 8: el motivo indicado viaja en el evento para la notificación', async () => {
-    const { servicio, eventosRecibidos } = preparar();
+  it('Paso 6 y 8: el motivo se guarda en la participación y viaja en el evento para la notificación', async () => {
+    const { servicio, salidas, eventosRecibidos } = preparar();
 
     await servicio.remover(ORGANIZADORA, ACTIVIDAD_ID, PARTICIPANTE, datos({ motivo: '  No vino a las dos últimas  ' }));
+
+    expect(salidas).toEqual([{ participacionId: PARTICIPACION, motivo: 'No vino a las dos últimas' }]);
 
     await terminarObservadores();
     expect(eventosRecibidos[0].motivo).toBe('No vino a las dos últimas');
   });
 
   it('RN1 / RNF-24: si quien pide no es el organizador, responde 403 y no cambia nada', async () => {
-    const { servicio, borradas, eventosRecibidos } = preparar();
+    const { servicio, salidas, eventosRecibidos } = preparar();
 
     expect(await codigoDeError(servicio.remover('otro-participante', ACTIVIDAD_ID, PARTICIPANTE, datos()))).toBe(
       '403 SOLO_ORGANIZADOR',
     );
-    expect(borradas).toEqual([]);
+    expect(salidas).toEqual([]);
     await terminarObservadores();
     expect(eventosRecibidos).toEqual([]);
   });
@@ -148,32 +150,32 @@ describe('CU31 – Remover a un participante', () => {
   it.each<EstadoActividad>(['iniciada', 'archivada', 'cancelada'])(
     'E2 / RN2: con la actividad %s responde 409',
     async (estado) => {
-      const { servicio, borradas } = preparar({ estado });
+      const { servicio, salidas } = preparar({ estado });
 
       expect(await codigoDeError(servicio.remover(ORGANIZADORA, ACTIVIDAD_ID, PARTICIPANTE, datos()))).toBe(
         '409 ACTIVIDAD_NO_ADMITE_CAMBIOS',
       );
-      expect(borradas).toEqual([]);
+      expect(salidas).toEqual([]);
     },
   );
 
   it('E2: si ya llegó la hora de inicio, rechaza y pide al CU41 pasarla a Iniciada', async () => {
-    const { servicio, dependencias, borradas } = preparar({ ahora: DESPUES_DEL_INICIO });
+    const { servicio, dependencias, salidas } = preparar({ ahora: DESPUES_DEL_INICIO });
 
     expect(await codigoDeError(servicio.remover(ORGANIZADORA, ACTIVIDAD_ID, PARTICIPANTE, datos()))).toBe(
       '409 ACTIVIDAD_NO_ADMITE_CAMBIOS',
     );
     expect(dependencias.estados.iniciarSiCorresponde).toHaveBeenCalledWith(ACTIVIDAD_ID);
-    expect(borradas).toEqual([]);
+    expect(salidas).toEqual([]);
   });
 
   it('E3 / RN3: si el pedido apunta al organizador, lo rechaza aunque la opción no se ofrezca', async () => {
-    const { servicio, borradas } = preparar({ esOrganizador: true });
+    const { servicio, salidas } = preparar({ esOrganizador: true });
 
     expect(await codigoDeError(servicio.remover(ORGANIZADORA, ACTIVIDAD_ID, ORGANIZADORA, datos()))).toBe(
       '409 NO_SE_PUEDE_REMOVER_ORGANIZADOR',
     );
-    expect(borradas).toEqual([]);
+    expect(salidas).toEqual([]);
   });
 
   it('E1: si la persona ya no forma parte, responde 409 sin avisar a nadie', async () => {
@@ -182,13 +184,13 @@ describe('CU31 – Remover a un participante', () => {
     expect(await codigoDeError(servicio.remover(ORGANIZADORA, ACTIVIDAD_ID, PARTICIPANTE, datos()))).toBe(
       '409 PARTICIPANTE_NO_ENCONTRADO',
     );
-    expect(repositorio.eliminarParticipacion).not.toHaveBeenCalled();
+    expect(repositorio.registrarSalida).not.toHaveBeenCalled();
     await terminarObservadores();
     expect(eventosRecibidos).toEqual([]);
   });
 
-  it('E1: si el borrado no encuentra la participación, responde igual que si ya no formara parte', async () => {
-    const { servicio, eventosRecibidos } = preparar({ noBorra: true });
+  it('E1: si la baja no encuentra la participación vigente, responde igual que si ya no formara parte', async () => {
+    const { servicio, eventosRecibidos } = preparar({ noRegistra: true });
 
     expect(await codigoDeError(servicio.remover(ORGANIZADORA, ACTIVIDAD_ID, PARTICIPANTE, datos()))).toBe(
       '409 PARTICIPANTE_NO_ENCONTRADO',
