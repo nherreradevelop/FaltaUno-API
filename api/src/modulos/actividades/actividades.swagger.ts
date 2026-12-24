@@ -513,7 +513,7 @@ export const operacionRemoverParticipante = {
   tags: ['Actividades'],
   summary: 'CU31 – Remover a un participante',
   description:
-    'Solo el organizador, con la actividad Programada (RN1, RN2). Quita al participante y a sus invitados externos y libera sus cupos (RN4). La actividad se bloquea durante la operación (RNF-14). Después avisa al removido por el CU40, con el motivo si se indicó; si el aviso falla, la remoción se conserva (ER2). Un reintento después de remover responde 409 PARTICIPANTE_NO_ENCONTRADO.',
+    'Solo el organizador, con la actividad Programada (RN1, RN2). Quita al participante y a sus invitados externos y libera sus cupos (RN4). Es una baja lógica: la participación se conserva con la fecha y el motivo de salida. La actividad se bloquea durante la operación (RNF-14). Después avisa al removido por el CU40, con el motivo si se indicó; si el aviso falla, la remoción se conserva (ER2). Un reintento después de remover responde 409 PARTICIPANTE_NO_ENCONTRADO.',
   security: seguridad,
   parameters: [
     { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
@@ -537,7 +537,8 @@ export const operacionRemoverParticipante = {
               type: 'string',
               nullable: true,
               maxLength: 200,
-              description: 'Opcional (pasos 3 y 4). Vacío cuenta como que no se indicó. Va en la notificación al removido.',
+              description:
+                'Opcional (pasos 3 y 4). Vacío cuenta como que no se indicó. Va en la notificación al removido y queda en el histórico de la participación.',
             },
           },
         },

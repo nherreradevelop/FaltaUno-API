@@ -7,7 +7,7 @@ export class FinanzasTiempoRealRepositorio {
     const resultado = await this.db.query<{ usuario_id: string }>(
       `SELECT DISTINCT p.usuario_id FROM participacion p
        JOIN usuario u ON u.id=p.usuario_id
-       WHERE p.actividad_id=$1 AND u.estado='activo'`,
+       WHERE p.actividad_id=$1 AND p.fecha_salida IS NULL AND u.estado='activo'`,
       [actividadId],
     );
     return resultado.rows.map((fila) => fila.usuario_id);

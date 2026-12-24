@@ -52,8 +52,16 @@ integracion('CU31 HTTP + PostgreSQL + Redis reales', () => {
     db = new Pool({ connectionString: postgresUrl, options: `-c search_path=${esquema},public`, max: 6 });
     await db.query(readFileSync(path.resolve(__dirname, '../../db/migrations/001_esquema_inicial.sql'), 'utf8'));
     await db.query(
+      readFileSync(path.resolve(__dirname, '../../db/migrations/013_cu31_historico_de_participaciones.sql'), 'utf8'),
+    );
+    await db.query(
       readFileSync(path.resolve(__dirname, '../../db/migrations/004_cu10_origen_opcional_destino_provisional.sql'), 'utf8'),
     );
+    // Las usa el detalle (CU09): pronóstico compartido e ícono del deporte
+    for (const migracion of ['008_cu15_informe_pronostico_compartido.sql', '010_deporte_icono.sql']) {
+      const sql = readFileSync(path.resolve(__dirname, '../../db/migrations', migracion), 'utf8');
+      await db.query(sql.replaceAll('public.', `${esquema}.`));
+    }
     for (const [indice, id] of [organizador, ...usuarios].entries()) {
       await db.query('INSERT INTO usuario (id, nombre, email, verificado) VALUES ($1, $2, $3, TRUE)', [
         id,
@@ -149,9 +157,9 @@ integracion('CU31 HTTP + PostgreSQL + Redis reales', () => {
 
   async function cuposOcupados(actividadId: string): Promise<number> {
     const resultado = await db.query<{ ocupados: number }>(
-      `SELECT (SELECT count(*)::int FROM participacion WHERE actividad_id = $1)
+      `SELECT (SELECT count(*)::int FROM participacion WHERE actividad_id = $1 AND fecha_salida IS NULL)
             + (SELECT count(*)::int FROM invitado_externo ie JOIN participacion p ON p.id = ie.participacion_id
-               WHERE p.actividad_id = $1) AS ocupados`,
+               WHERE p.actividad_id = $1 AND p.fecha_salida IS NULL) AS ocupados`,
       [actividadId],
     );
     return resultado.rows[0].ocupados;
@@ -169,7 +177,7 @@ integracion('CU31 HTTP + PostgreSQL + Redis reales', () => {
   async function invitadosDe(actividadId: string): Promise<number> {
     const resultado = await db.query<{ cantidad: number }>(
       `SELECT count(*)::int AS cantidad FROM invitado_externo ie JOIN participacion p ON p.id = ie.participacion_id
-       WHERE p.actividad_id = $1`,
+       WHERE p.actividad_id = $1 AND p.fecha_salida IS NULL`,
       [actividadId],
     );
     return resultado.rows[0].cantidad;
@@ -259,5 +267,57 @@ integracion('CU31 HTTP + PostgreSQL + Redis reales', () => {
     await unirse(actividadId, tokens[1]);
     await remover(actividadId, usuarios[1], tokenOrganizador);
     expect((await unirse(actividadId, tokens[1])).estado).toBe(201);
+  });
+
+  /** Todas las participaciones de una persona en la actividad, vigentes o no, de la más vieja a la más nueva. */
+  async function historicoDe(actividadId: string, usuarioId: string) {
+    const resultado = await db.query<{ salio: boolean; motivo_salida: string | null; invitados: number }>(
+      `SELECT p.fecha_salida IS NOT NULL AS salio, p.motivo_salida,
+              (SELECT count(*)::int FROM invitado_externo ie WHERE ie.participacion_id = p.id) AS invitados
+       FROM participacion p WHERE p.actividad_id = $1 AND p.usuario_id = $2 ORDER BY p.fecha_union`,
+      [actividadId, usuarioId],
+    );
+    return resultado.rows;
+  }
+
+  it('Histórico: la participación queda con fecha y motivo de salida, y cada vuelta es una fila nueva', async () => {
+    const actividadId = await crearActividad(6);
+    await unirse(actividadId, tokens[0], ['Ana']);
+    await remover(actividadId, usuarios[0], tokenOrganizador, { motivo: 'Cambio de planes' });
+    await unirse(actividadId, tokens[0]);
+    await remover(actividadId, usuarios[0], tokenOrganizador);
+    expect((await unirse(actividadId, tokens[0])).estado).toBe(201);
+
+    expect(await historicoDe(actividadId, usuarios[0])).toEqual([
+      { salio: true, motivo_salida: 'Cambio de planes', invitados: 1 },
+      { salio: true, motivo_salida: null, invitados: 0 },
+      { salio: false, motivo_salida: null, invitados: 0 },
+    ]);
+    expect(await cuposOcupados(actividadId)).toBe(2);
+  });
+
+  it('CU11 RN2: con el histórico, sigue sin poder estar dos veces a la vez', async () => {
+    const actividadId = await crearActividad(6);
+    await unirse(actividadId, tokens[0]);
+    expect((await unirse(actividadId, tokens[0])).estado).toBe(409);
+    await expect(
+      db.query('INSERT INTO participacion (actividad_id, usuario_id) VALUES ($1, $2)', [actividadId, usuarios[0]]),
+    ).rejects.toThrow('uk_participacion');
+  });
+
+  it('Quien salió deja de ver la actividad como propia: detalle, lista de participantes y Mis actividades', async () => {
+    const actividadId = await crearActividad(6);
+    await unirse(actividadId, tokens[2], ['Invitada']);
+    await remover(actividadId, usuarios[2], tokenOrganizador, { motivo: 'Prueba' });
+
+    const consultar = async (ruta: string) => {
+      const respuesta = await fetch(`${url}${ruta}`, { headers: { Authorization: `Bearer ${tokens[2]}` } });
+      return (await respuesta.json()) as Record<string, unknown>;
+    };
+    expect(await consultar(`/${actividadId}`)).toMatchObject({ miRol: 'ninguno', cuposOcupados: 1, silenciada: null });
+    const lista = (await consultar(`/${actividadId}/participantes`)) as { participantes: unknown[] };
+    expect(lista.participantes).toHaveLength(1);
+    const propias = (await consultar('/mias?pagina=1&estado=programada')) as { actividades: { id: string }[] };
+    expect(propias.actividades.map((actividad) => actividad.id)).not.toContain(actividadId);
   });
 });

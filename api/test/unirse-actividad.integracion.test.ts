@@ -52,6 +52,9 @@ integracion('CU11 HTTP + PostgreSQL + Redis reales', () => {
     db = new Pool({ connectionString: postgresUrl, options: `-c search_path=${esquema},public`, max: 6 });
     await db.query(readFileSync(path.resolve(__dirname, '../../db/migrations/001_esquema_inicial.sql'), 'utf8'));
     await db.query(
+      readFileSync(path.resolve(__dirname, '../../db/migrations/013_cu31_historico_de_participaciones.sql'), 'utf8'),
+    );
+    await db.query(
       readFileSync(path.resolve(__dirname, '../../db/migrations/004_cu10_origen_opcional_destino_provisional.sql'), 'utf8'),
     );
     // CU20: el detalle (buscarDetalle) usa columnas de las migraciones 008 y 010. Se agregan a mano, como en las demás

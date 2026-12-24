@@ -42,7 +42,7 @@ export class GastosRepositorio {
     const r = await this.db.query<{ estado: string; inicio: Date; participacion_id: string | null }>(
       `SELECT a.estado, a.fecha_hora_inicio AS inicio,
         (SELECT p.id FROM participacion p JOIN usuario u ON u.id=p.usuario_id AND u.estado='activo'
-         WHERE p.actividad_id=a.id AND p.usuario_id=$2) AS participacion_id
+         WHERE p.actividad_id=a.id AND p.usuario_id=$2 AND p.fecha_salida IS NULL) AS participacion_id
        FROM actividad a WHERE a.id=$1 ${bloquear ? 'FOR UPDATE OF a' : ''}`,
       [actividadId, usuarioId],
     );
@@ -53,11 +53,11 @@ export class GastosRepositorio {
     const r = await this.db.query<PersonaGasto>(
       `SELECT 'p:' || p.id AS id, p.id AS "participacionId", NULL::uuid AS "invitadoId", p.usuario_id AS "usuarioId",
         COALESCE(u.nombre,'Participante sin cuenta') AS nombre, COALESCE(u.nombre,'Participante sin cuenta') AS responsable
-       FROM participacion p LEFT JOIN usuario u ON u.id=p.usuario_id WHERE p.actividad_id=$1
+       FROM participacion p LEFT JOIN usuario u ON u.id=p.usuario_id WHERE p.actividad_id=$1 AND p.fecha_salida IS NULL
        UNION ALL
        SELECT 'i:' || i.id, p.id, i.id, p.usuario_id, i.nombre, COALESCE(u.nombre,'Participante sin cuenta')
        FROM invitado_externo i JOIN participacion p ON p.id=i.participacion_id
-       LEFT JOIN usuario u ON u.id=p.usuario_id WHERE p.actividad_id=$1 ORDER BY id`,
+       LEFT JOIN usuario u ON u.id=p.usuario_id WHERE p.actividad_id=$1 AND p.fecha_salida IS NULL ORDER BY id`,
       [actividadId],
     );
     return r.rows;
