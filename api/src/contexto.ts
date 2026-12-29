@@ -13,9 +13,11 @@ import type { Observable } from './comun/observable';
 import type { EventoGasto } from './modulos/gastos/gastos.eventos';
 import type { EventoPago } from './modulos/pagos/pagos.eventos';
 import type { MensajeriaServicio } from './modulos/mensajeria/mensajeria.servicio';
+import type { ChatActividadServicio } from './modulos/chat-actividad/chat-actividad.servicio';
 
 /** Dependencias compartidas que se crean una sola vez al arrancar y se pasan a cada módulo. */
 export interface Contexto {
+  chatActividad?: ChatActividadServicio;
   mensajeria?: MensajeriaServicio;
   config: Config;
   logger: Logger;

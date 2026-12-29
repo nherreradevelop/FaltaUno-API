@@ -20,6 +20,8 @@ const esquemaEnv = z.object({
   MONGO_DB: z.string().min(1).default('faltauno'),
   // CU07 RN4: límite inicial acordado, contado en caracteres Unicode.
   MENSAJERIA_MAX_CARACTERES: z.coerce.number().int().positive().default(2200),
+  // CU16 RN5 / RNF-16: meses desde archivado/cancelación; valor inicial alineado con pagos.
+  CHAT_ACTIVIDAD_RETENCION_MESES: z.coerce.number().int().min(1).max(1200).default(6),
   // CU40 Android: opcional hasta configurar Firebase. El archivo privado solo existe en el servidor.
   FCM_PROYECTO_ID: z
     .string()
