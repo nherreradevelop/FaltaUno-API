@@ -1,5 +1,6 @@
 import { crearRutasPagos } from './modulos/pagos/pagos.rutas';
 import { crearRutasMensajeria } from './modulos/mensajeria/mensajeria.rutas';
+import { crearRutasChatActividad } from './modulos/chat-actividad/chat-actividad.rutas';
 import express, { type Express } from 'express';
 import swaggerUi from 'swagger-ui-express';
 import { crearManejadorErrores } from './comun/middlewares/manejadorErrores';
@@ -28,6 +29,7 @@ export function crearApp(contexto: Contexto): Express {
   app.use('/api/usuarios', crearRutasUsuarios(contexto));
   // Antes que /api/actividades: así esas rutas no pasan dos veces por requiereSesion
   app.use('/api/actividades/:id/valoraciones', crearRutasValoraciones(contexto));
+  app.use('/api/actividades/:actividadId/chat', crearRutasChatActividad(contexto));
   app.use('/api/actividades', crearRutasActividades(contexto));
   app.use('/api/actividades/:actividadId', crearRutasGastos(contexto));
   app.use('/api/actividades/:actividadId', crearRutasPagos(contexto));
