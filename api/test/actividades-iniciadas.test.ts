@@ -40,7 +40,7 @@ describe('CU42 – Actividades iniciadas', () => {
   const actividad = {
     id: 'actividad',
     nombre: 'Surf',
-    deporte: { id: 1, nombre: 'Surf' },
+    deporte: { id: 1, nombre: 'Surf', icono: 'surf' },
     fechaHoraInicio: new Date('2026-11-20T15:00:00Z'),
     departamento: 'Rocha',
     esOrganizador: true,

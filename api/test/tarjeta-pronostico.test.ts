@@ -58,7 +58,7 @@ const DATOS_SURF = {
 
 describe('CU15 – Tarjeta de pronóstico', () => {
   it('FP: fútbol muestra cielo, lluvia y viento con el veredicto del semáforo', () => {
-    const tarjeta = armarTarjeta(TARJETA_FUTBOL, DATOS_FUTBOL, 'Fútbol');
+    const tarjeta = armarTarjeta(TARJETA_FUTBOL, DATOS_FUTBOL, 'Fútbol', '17:00');
     expect(tarjeta).toMatchObject({ semaforo: 'verde', veredicto: 'Sin complicaciones', conIA: true, mejorHorario: null });
     expect(tarjeta?.datos).toEqual([
       { icono: '🌙', valor: '19', unidad: '°C', etiqueta: 'Despejado' },
@@ -68,7 +68,7 @@ describe('CU15 – Tarjeta de pronóstico', () => {
   });
 
   it('FP: surf muestra olas (pesimista, un decimal para abajo), viento, lluvia y agua, y el mejor horario por hora', () => {
-    const tarjeta = armarTarjeta(TARJETA_SURF, DATOS_SURF, 'Surf');
+    const tarjeta = armarTarjeta(TARJETA_SURF, DATOS_SURF, 'Surf', '17:00');
     expect(tarjeta?.veredicto).toBe('Mejor reprogramar');
     expect(tarjeta?.datos.map((dato) => `${dato.valor} ${dato.unidad} ${dato.etiqueta}`)).toEqual([
       '1,5 m Olas del S · 7 s',
@@ -84,7 +84,7 @@ describe('CU15 – Tarjeta de pronóstico', () => {
 
   it('A: running suma la sensación térmica si difiere 2 °C o más', () => {
     const datos = { ...DATOS_SURF, mar: null, unidades: { temperatura: '°C', viento: 'km/h' } };
-    const tarjeta = armarTarjeta(TARJETA_FUTBOL, datos, 'Running');
+    const tarjeta = armarTarjeta(TARJETA_FUTBOL, datos, 'Running', '17:00');
     expect(tarjeta?.datos[0]).toEqual({
       icono: '🌧️',
       valor: '21',
@@ -94,22 +94,22 @@ describe('CU15 – Tarjeta de pronóstico', () => {
   });
 
   it('A: acepta datos_ambientales guardados como string JSON', () => {
-    const tarjeta = armarTarjeta(TARJETA_FUTBOL, JSON.stringify(DATOS_FUTBOL), 'Fútbol');
+    const tarjeta = armarTarjeta(TARJETA_FUTBOL, JSON.stringify(DATOS_FUTBOL), 'Fútbol', '17:00');
     expect(tarjeta?.datos).toHaveLength(3);
   });
 
   it('A: un informe viejo (texto suelto) no tiene tarjeta', () => {
-    expect(armarTarjeta('El 16 de diciembre a las 23:00 van a tener...', DATOS_FUTBOL, 'Fútbol')).toBeNull();
+    expect(armarTarjeta('El 16 de diciembre a las 23:00 van a tener...', DATOS_FUTBOL, 'Fútbol', '17:00')).toBeNull();
   });
 
   it('E: un JSON que no es tarjeta, o con semáforo inválido, no tiene tarjeta', () => {
-    expect(armarTarjeta('{"hola":1}', DATOS_FUTBOL, 'Fútbol')).toBeNull();
-    expect(armarTarjeta(TARJETA_FUTBOL.replace('verde', 'violeta'), DATOS_FUTBOL, 'Fútbol')).toBeNull();
-    expect(armarTarjeta('{roto', DATOS_FUTBOL, 'Fútbol')).toBeNull();
+    expect(armarTarjeta('{"hola":1}', DATOS_FUTBOL, 'Fútbol', '17:00')).toBeNull();
+    expect(armarTarjeta(TARJETA_FUTBOL.replace('verde', 'violeta'), DATOS_FUTBOL, 'Fútbol', '17:00')).toBeNull();
+    expect(armarTarjeta('{roto', DATOS_FUTBOL, 'Fútbol', '17:00')).toBeNull();
   });
 
   it('FP: la versión en texto junta titular, interpretación, tendencia y consejo', () => {
-    const tarjeta = armarTarjeta(TARJETA_SURF, DATOS_SURF, 'Surf');
+    const tarjeta = armarTarjeta(TARJETA_SURF, DATOS_SURF, 'Surf', '17:00');
     expect(tarjeta && tarjetaComoTexto(tarjeta)).toBe(
       'Hay olas, pero con mucho viento. El viento desordena la ola. A las 19:00 para la lluvia y afloja el viento. Consejo: traigan neopreno.',
     );
@@ -125,7 +125,7 @@ describe('CU15 – Tarjeta de pronóstico', () => {
       mejorHorario: null,
       consejo: null,
     });
-    const tarjeta = armarTarjeta(basica, DATOS_SURF, 'Surf');
+    const tarjeta = armarTarjeta(basica, DATOS_SURF, 'Surf', '17:00');
     expect(tarjeta).toMatchObject({
       conIA: false,
       avisos: ['Ráfagas de 37 kn.'],
@@ -149,9 +149,43 @@ describe('CU15 – Tarjeta de pronóstico', () => {
       mejorHorario: 'A las 19 afloja el viento: si la corren una hora, la disfrutan más.',
       consejo: 'traigan neopreno de 3/2, el viento enfría.',
     });
-    const tarjeta = armarTarjeta(conIA, DATOS_SURF, 'Surf');
+    const tarjeta = armarTarjeta(conIA, DATOS_SURF, 'Surf', '17:00');
     expect(tarjeta?.mejorHorario?.texto).toContain('A las 19');
     expect(tarjeta?.mejorHorario?.horas).toHaveLength(2);
     expect(tarjeta?.avisos).toEqual([]);
+  });
+
+  describe('Hora por hora', () => {
+    const HORAS_DE_SURF = [
+      { hora: '17:00', probabilidadLluvia: 53, viento: 26, unidadViento: 'kn' },
+      { hora: '18:00', probabilidadLluvia: 39, viento: 25, unidadViento: 'kn' },
+      { hora: '19:00', probabilidadLluvia: 25, viento: 23, unidadViento: 'kn' },
+    ];
+
+    it('FP: con un horario mejor, empieza en la hora de la actividad y mejorHorario queda igual', () => {
+      const tarjeta = armarTarjeta(TARJETA_SURF, DATOS_SURF, 'Surf', '17:00');
+      expect(tarjeta?.horas).toEqual(HORAS_DE_SURF);
+      expect(tarjeta?.mejorHorario?.horas).toEqual(HORAS_DE_SURF.slice(1));
+    });
+
+    it('A: sin un horario mejor, las horas están igual', () => {
+      const tarjeta = armarTarjeta(TARJETA_FUTBOL, DATOS_SURF, 'Surf', '17:00');
+      expect(tarjeta?.mejorHorario).toBeNull();
+      expect(tarjeta?.horas).toEqual(HORAS_DE_SURF);
+    });
+
+    it('A: sin IA, las horas están igual', () => {
+      const basica = JSON.stringify({ formato: 'tarjeta-v2', semaforo: 'rojo', conIA: false, avisos: [] });
+      expect(armarTarjeta(basica, DATOS_SURF, 'Surf', '17:00')?.horas).toEqual(HORAS_DE_SURF);
+    });
+
+    it('A: no repite la hora de la actividad si ya venía en la tendencia', () => {
+      const tarjeta = armarTarjeta(TARJETA_SURF, DATOS_SURF, 'Surf', '18:00');
+      expect(tarjeta?.horas.map(({ hora }) => hora)).toEqual(['18:00', '19:00']);
+    });
+
+    it('A: sin tendencia guardada, queda vacío', () => {
+      expect(armarTarjeta(TARJETA_FUTBOL, DATOS_FUTBOL, 'Fútbol', '17:00')?.horas).toEqual([]);
+    });
   });
 });

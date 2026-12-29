@@ -298,6 +298,18 @@ El [inventario de integración con Google Maps](docs/google-maps-integracion.md)
 - **Migraciones:** nunca modificar un script que ya se aplicó; los cambios van siempre en un archivo nuevo con el número siguiente (`003_...sql`).
 - Las pruebas automáticas se ejecutan siempre contra la base local, nunca contra la compartida.
 
+### Gastos en cualquier momento y salida de la actividad (CU12, CU23–CU26, CU34)
+
+Requiere la migración `014_cu34_gastos_en_cualquier_momento.sql`, después de 005 a 013. Solo agrega columnas y tablas. Un volumen de Docker que ya existía no la aplica solo:
+
+```bash
+docker exec -i faltauno-postgres psql -U faltauno -d faltauno < db/migrations/014_cu34_gastos_en_cualquier_momento.sql
+```
+
+Para probarlo, `db/seeds/006_gastos_prueba.sql` crea tres actividades con gastos, pagos y saldos (las cuentas y los casos están en el propio archivo). Requiere `001_usuarios_prueba.sql` y la migración 014.
+
+Los comprobantes se guardan en PostgreSQL (tabla `comprobante`) y solo se leen por la API, con sesión.
+
 ## CU26 Pagos entre participantes
 
 Registro total o parcial desde balances, historial privado de las dos partes y edición/eliminación por el autor. Retención: seis meses desde el archivo. Requiere la migración `007_cu26_pagos.sql` después de 005 y 006, aplicadas a Supabase el 22/11/2026. Ver [implementación y depuración](docs/cu26-implementacion.md) y [evidencia de ejecución](docs/testing/cu26-ejecucion.md).

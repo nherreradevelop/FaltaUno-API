@@ -63,9 +63,9 @@ const REGLAS_DE_OPCIONES: Record<OpcionDeActividad, ReglaDeOpcion> = {
   verMapa: { roles: TODOS_LOS_ROLES, estados: TODOS_LOS_ESTADOS }, // A2
   // Pendiente: CU18 – con la actividad Iniciada solo se podrá unir quien acepte una invitación, no navegando a ella
   unirse: { roles: ['ninguno'], estados: ['programada'] }, // CU11
-  abandonar: { roles: ['participante'], estados: ['programada'] }, // CU12: el organizador no abandona
+  abandonar: { roles: ['participante'], estados: ['programada', 'iniciada'] }, // CU12 RN1 y RN2: el organizador no abandona
   verChat: { roles: QUIENES_FORMAN_PARTE, estados: ['programada', 'iniciada', 'archivada'] }, // CU16, RN5
-  verGastos: { roles: QUIENES_FORMAN_PARTE, estados: ['iniciada', 'archivada'] }, // CU34, RN5
+  verGastos: { roles: QUIENES_FORMAN_PARTE, estados: TODOS_LOS_ESTADOS }, // CU34 RN4 y CU13 RN6
   invitarAmigos: { roles: QUIENES_FORMAN_PARTE, estados: ['programada'] }, // CU17
   modificarParticipacion: { roles: QUIENES_FORMAN_PARTE, estados: ['programada'] }, // CU28
   silenciar: { roles: QUIENES_FORMAN_PARTE, estados: ['programada', 'iniciada'] }, // CU20
@@ -91,6 +91,12 @@ export type MotivoSinRemocion =
   | 'yaNoAdmiteCambios' // E2 / RN2: no está Programada o su hora de inicio ya llegó
   | 'esElOrganizador' // E3 / RN3
   | 'yaNoParticipa'; // E1
+
+/** CU12 paso 3: por qué alguien no puede salir. Los gastos y saldos pendientes se evalúan aparte (A2, E2 y E3). */
+export type MotivoSinSalida =
+  | 'yaNoAdmiteCambios' // E1: archivada o cancelada
+  | 'esElOrganizador' // RN2
+  | 'yaNoParticipa';
 
 /**
  * CU21 E2 y glosario: los participantes pueden valorarse con la actividad Iniciada o Archivada.
@@ -194,6 +200,20 @@ export class Actividad {
     }
     if (!removido.participa) {
       return 'yaNoParticipa';
+    }
+    return null;
+  }
+
+  /** CU12 RN1 y RN2: se puede salir antes de empezar o ya iniciada, salvo quien organiza. */
+  motivoSinSalida(quienSale: { participa: boolean; esOrganizador: boolean }): MotivoSinSalida | null {
+    if (!quienSale.participa) {
+      return 'yaNoParticipa';
+    }
+    if (quienSale.esOrganizador) {
+      return 'esElOrganizador';
+    }
+    if (!REGLAS_DE_OPCIONES.abandonar.estados.includes(this.estado)) {
+      return 'yaNoAdmiteCambios';
     }
     return null;
   }

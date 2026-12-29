@@ -5,7 +5,7 @@ describe('CU14 – Mis actividades vigentes', () => {
   const iniciada = {
     id: 'iniciada',
     nombre: 'Surf',
-    deporte: { id: 1, nombre: 'Surf' },
+    deporte: { id: 1, nombre: 'Surf', icono: 'surf' },
     estado: 'iniciada' as const,
     fechaHoraInicio: new Date('2026-12-12T15:00:00Z'),
     departamento: 'Rocha',

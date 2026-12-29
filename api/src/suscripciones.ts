@@ -16,6 +16,7 @@ import type { EventosDeActividades, ParticipanteRemovido, ParticipanteUnido } fr
 import type { ActividadesRepositorio } from './modulos/actividades/actividades.repositorio';
 import { crearAvisoAlOrganizador, type Notificador } from './modulos/actividades/aviso-al-organizador';
 import { crearAvisoDeRemocion, type NotificadorDeRemocion } from './modulos/actividades/aviso-de-remocion';
+import { crearAvisoDeAbandono, type NotificadorDeAbandono } from './modulos/actividades/aviso-de-abandono';
 import type { Observable } from './comun/observable';
 import type { AuditoriaObservador } from './modulos/auditoria/auditoria.observador';
 import type { EventoGasto } from './modulos/gastos/gastos.eventos';
@@ -41,7 +42,7 @@ interface DependenciasSuscripciones {
   logger: Pick<Logger, 'info' | 'warn' | 'error'>;
   actividades: Pick<ActividadesRepositorio, 'buscarDatosDelAviso'>;
   /** CU40: NotificacionesServicio. null mientras las notificaciones no estén disponibles. */
-  notificador: (Notificador & NotificadorDeArchivado & NotificadorDeRemocion) | null;
+  notificador: (Notificador & NotificadorDeArchivado & NotificadorDeRemocion & NotificadorDeAbandono) | null;
 }
 
 /**
@@ -66,6 +67,10 @@ export function conectarSuscripciones(contexto: DependenciasSuscripciones): () =
     desuscripciones.push(eventosActividades.actividadArchivada.suscribir(crearAvisoDeArchivado({ notificador, logger })));
     // CU31 paso 8 y ER2: avisa al participante removido, con el motivo si se indicó
     desuscripciones.push(eventosActividades.participanteRemovido.suscribir(crearAvisoDeRemocion({ notificador, logger })));
+    // CU12 paso 10: avisa al organizador que alguien salió
+    desuscripciones.push(
+      eventosActividades.participanteAbandono.suscribir(crearAvisoDeAbandono({ actividades, notificador, logger })),
+    );
   }
 
   return () => desuscripciones.forEach((desuscribir) => desuscribir());
@@ -97,14 +102,17 @@ export function conectarActualizacionesDeActividades(
 export function conectarActualizacionesFinancieras(
   gastos: Observable<EventoGasto>,
   pagos: Observable<EventoPago>,
+  participantes: Pick<EventosDeActividades, 'gastosRecalculados'>,
   observador: FinanzasTiempoRealObservador,
 ): () => void {
   const alCambiar = (evento: { actividadId: string }) => observador.actualizar(evento);
   const desconectarGastos = gastos.suscribir(alCambiar);
   const desconectarPagos = pagos.suscribir(alCambiar);
+  const desconectarRecalculos = participantes.gastosRecalculados.suscribir(alCambiar);
   return () => {
     desconectarGastos();
     desconectarPagos();
+    desconectarRecalculos();
   };
 }
 

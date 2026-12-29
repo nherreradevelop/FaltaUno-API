@@ -13,6 +13,7 @@ import {
   esquemaCrearActividad,
   esquemaIdDeActividad,
   esquemaPaginaParticipantes,
+  esquemaParteEstimada,
   esquemaMisActividades,
   esquemaPaginaIniciadas,
   esquemaIdDeParticipante,
@@ -23,6 +24,8 @@ import { actividadNoDisponible, type ActividadesServicio } from './actividades.s
 import type { CrearActividadServicio } from './crear-actividad.servicio';
 import type { RemoverParticipanteServicio } from './remover-participante.servicio';
 import type { UnirseActividadServicio } from './unirse-actividad.servicio';
+import type { SalirActividadServicio } from './salir-actividad.servicio';
+import { esquemaResolverGasto } from './salir-actividad.dto';
 import type { SilenciarActividadServicio } from './silenciar-actividad.servicio';
 import type { PronosticoServicio } from '../pronostico/pronostico.servicio';
 
@@ -37,6 +40,7 @@ export class ActividadesControlador {
     private readonly incorporacion: UnirseActividadServicio,
     private readonly silencio: SilenciarActividadServicio,
     private readonly remocion: RemoverParticipanteServicio,
+    private readonly salida: SalirActividadServicio,
     private readonly pronostico?: Pick<PronosticoServicio, 'obtenerParaActividad'>,
   ) {}
 
@@ -122,6 +126,30 @@ export class ActividadesControlador {
     const actividadId = leerIdDeActividad(req);
     const datos = validar(esquemaUnirseActividad, req.body);
     res.status(201).json(await this.incorporacion.unirse(req.usuarioId!, actividadId, datos));
+  };
+
+  /** GET /api/actividades/:id/parte-estimada?invitados=N – CU11 RN17: cuánto le tocaría a quien se una. */
+  parteEstimada = async (req: Request, res: Response): Promise<void> => {
+    const actividadId = leerIdDeActividad(req);
+    const { invitados } = validar(esquemaParteEstimada, req.query);
+    res.json(await this.incorporacion.parteEstimada(actividadId, invitados));
+  };
+
+  /** GET /api/actividades/:id/salida – CU12 paso 3: qué falta resolver o cómo quedan los gastos. */
+  consultarSalida = async (req: Request, res: Response): Promise<void> => {
+    res.json(await this.salida.consultar(req.usuarioId!, leerIdDeActividad(req)));
+  };
+
+  /** POST /api/actividades/:id/salida – CU12 pasos 5 a 11. */
+  salir = async (req: Request, res: Response): Promise<void> => {
+    res.json(await this.salida.salir(req.usuarioId!, leerIdDeActividad(req)));
+  };
+
+  /** POST /api/actividades/:id/salida/gastos/:gastoId – CU12 A2: le devolvieron la plata o elimina el gasto. */
+  resolverGastoDeSalida = async (req: Request, res: Response): Promise<void> => {
+    const actividadId = leerIdDeActividad(req);
+    const gastoId = validar(esquemaIdDeActividad, req.params.gastoId);
+    res.json(await this.salida.resolverGasto(req.usuarioId!, actividadId, gastoId, validar(esquemaResolverGasto, req.body)));
   };
 
   /** PUT /api/actividades/:id/silencio – CU20 FP (silenciada: true) y A1 (silenciada: false). */

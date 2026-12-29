@@ -8,11 +8,20 @@ import {
   esquemaOperacionGasto,
   esquemaPaginaGasto,
 } from './gastos.dto';
+import type { MovimientosServicio } from './movimientos.servicio';
 import type { GastosServicio } from './gastos.servicio';
 
 /** Borde HTTP de CU23–CU25. Todas las reglas de dominio se resuelven en el servicio. */
 export class GastosControlador {
-  constructor(private readonly servicio: GastosServicio) {}
+  constructor(
+    private readonly servicio: GastosServicio,
+    private readonly movimientos: MovimientosServicio,
+  ) {}
+  /** CU34: movimientos, balances y permisos de la pantalla en una sola respuesta. */
+  verMovimientos = async (req: Request, res: Response) => {
+    const { cursor } = validar(esquemaPaginaGasto, req.query);
+    res.json(await this.movimientos.ver(req.usuarioId!, this.actividad(req), cursor));
+  };
   listar = async (req: Request, res: Response) => {
     res.json(await this.servicio.listar(req.usuarioId!, this.actividad(req), validar(esquemaPaginaGasto, req.query).cursor));
   };

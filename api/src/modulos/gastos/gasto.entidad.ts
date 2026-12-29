@@ -49,6 +49,16 @@ export class Gasto {
   }
 }
 
+/**
+ * CU23 RN8 y RN9: las partes de quienes ya salieron quedan fijas; el resto del monto se divide entre quienes participan.
+ * Si las partes fijas ya cubren todo el gasto, a los demás no les toca nada.
+ */
+export function repartirEntreVigentes(monto: number, montoFijo: number, personas: PersonaGasto[]): ParteGasto[] {
+  const aDividir = monto - montoFijo;
+  if (aDividir <= 0) return [];
+  return new Gasto(aDividir, personas).repartir();
+}
+
 export interface MovimientoBalance {
   deudorId: string;
   acreedorId: string;

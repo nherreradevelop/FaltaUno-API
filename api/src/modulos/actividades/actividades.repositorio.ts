@@ -36,7 +36,7 @@ export interface PaginaDeHistorial {
 export interface ActividadIniciadaDelUsuario {
   id: string;
   nombre: string;
-  deporte: { id: number; nombre: string };
+  deporte: { id: number; nombre: string; icono: string | null };
   fechaHoraInicio: Date;
   departamento: string;
   esOrganizador: boolean;
@@ -252,6 +252,7 @@ export class ActividadesRepositorio {
       nombre: string;
       deporte_id: number;
       deporte_nombre: string;
+      deporte_icono: string | null;
       estado: 'programada' | 'iniciada';
       fecha_hora_inicio: Date;
       departamento: string;
@@ -259,7 +260,7 @@ export class ActividadesRepositorio {
       cupo_maximo: number;
       cupos_ocupados: string; // count() devuelve bigint, que pg entrega como texto
     }>(
-      `SELECT a.id, a.nombre, a.deporte_id, d.nombre AS deporte_nombre, a.estado, a.fecha_hora_inicio,
+      `SELECT a.id, a.nombre, a.deporte_id, d.nombre AS deporte_nombre, d.icono AS deporte_icono, a.estado, a.fecha_hora_inicio,
               a.departamento, p.es_organizador, a.cupo_maximo,
               (SELECT count(*) FROM participacion pa WHERE pa.actividad_id = a.id AND pa.fecha_salida IS NULL)
                 + (SELECT count(*) FROM invitado_externo ie
@@ -277,7 +278,7 @@ export class ActividadesRepositorio {
       actividades: resultado.rows.slice(0, tamanoPagina).map((fila) => ({
         id: fila.id,
         nombre: fila.nombre,
-        deporte: { id: fila.deporte_id, nombre: fila.deporte_nombre },
+        deporte: { id: fila.deporte_id, nombre: fila.deporte_nombre, icono: fila.deporte_icono },
         estado: fila.estado,
         fechaHoraInicio: fila.fecha_hora_inicio,
         departamento: fila.departamento,
@@ -316,11 +317,12 @@ export class ActividadesRepositorio {
       nombre: string;
       deporte_id: number;
       deporte_nombre: string;
+      deporte_icono: string | null;
       fecha_hora_inicio: Date;
       departamento: string;
       es_organizador: boolean;
     }>(
-      `SELECT a.id, a.nombre, a.deporte_id, d.nombre AS deporte_nombre, a.fecha_hora_inicio,
+      `SELECT a.id, a.nombre, a.deporte_id, d.nombre AS deporte_nombre, d.icono AS deporte_icono, a.fecha_hora_inicio,
               a.departamento, p.es_organizador
        FROM participacion p
        JOIN actividad a ON a.id = p.actividad_id
@@ -334,7 +336,7 @@ export class ActividadesRepositorio {
       actividades: resultado.rows.slice(0, tamanoPagina).map((fila) => ({
         id: fila.id,
         nombre: fila.nombre,
-        deporte: { id: fila.deporte_id, nombre: fila.deporte_nombre },
+        deporte: { id: fila.deporte_id, nombre: fila.deporte_nombre, icono: fila.deporte_icono },
         fechaHoraInicio: fila.fecha_hora_inicio,
         departamento: fila.departamento,
         esOrganizador: fila.es_organizador,
@@ -591,8 +593,9 @@ export class ActividadesRepositorio {
     await this.db.query(
       `INSERT INTO actividad (id, organizador_id, deporte_id, nombre, descripcion, fecha_hora_inicio, cupo_maximo, nivel,
         origen_direccion, origen_lat, origen_lng, destino_direccion, destino_lat, destino_lng, departamento,
-        organizador_tiene_vehiculo, lugares_vehiculo, requiere_vehiculo, costo_estimado, destino_provisional, estado)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,'programada')`,
+        organizador_tiene_vehiculo, lugares_vehiculo, requiere_vehiculo, costo_estimado, destino_provisional,
+        comprobante_obligatorio, estado)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,'programada')`,
       [
         id,
         usuarioId,
@@ -614,6 +617,7 @@ export class ActividadesRepositorio {
         datos.requiereVehiculo,
         costoDecimal,
         destinoProvisional,
+        datos.comprobanteObligatorio,
       ],
     );
     const participacion = await this.db.query<{ id: string }>(
@@ -715,7 +719,7 @@ export class ActividadesRepositorio {
   }
 
   /** CU11 FP paso 7: registra la participación y sus invitados externos (RN5). Va dentro de la transacción. */
-  async registrarParticipacion(actividadId: string, usuarioId: string, participacion: NuevaParticipacion): Promise<void> {
+  async registrarParticipacion(actividadId: string, usuarioId: string, participacion: NuevaParticipacion): Promise<string> {
     const { tieneVehiculo, lugaresVehiculo, puntoPartida, invitados } = participacion;
     const insertada = await this.db.query<{ id: string }>(
       `INSERT INTO participacion (actividad_id, usuario_id, es_organizador, tiene_vehiculo, lugares_vehiculo,
@@ -738,6 +742,7 @@ export class ActividadesRepositorio {
         invitados,
       ]);
     }
+    return insertada.rows[0].id;
   }
 
   /**

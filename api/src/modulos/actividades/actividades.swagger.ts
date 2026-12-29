@@ -80,6 +80,7 @@ const propiedades = {
   },
   requiereVehiculo: { type: 'boolean' },
   invitados: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 100 } },
+  comprobanteObligatorio: { type: 'boolean', default: false, description: 'CU23 RN11: exige comprobante en cada gasto y pago.' },
   costoEstimadoCentavos: { type: 'integer', minimum: 0, maximum: 999999999999, nullable: true },
 };
 

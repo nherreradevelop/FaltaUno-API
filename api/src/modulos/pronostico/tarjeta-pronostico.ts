@@ -35,6 +35,8 @@ export interface TarjetaPronostico {
   /** Solo sin IA: avisos objetivos con los datos crudos (ráfagas, UV, lluvia...). */
   avisos: string[];
   interpretacion: string | null;
+  /** La hora de la actividad y las siguientes, haya o no un horario mejor. Vacío si el informe no las guardó. */
+  horas: HoraDeTendencia[];
   /** null si a la hora elegida ya está bien o no mejora en las próximas horas. */
   mejorHorario: { texto: string; horas: HoraDeTendencia[] } | null;
   consejo: string | null;
@@ -89,8 +91,16 @@ interface TextosDeTarjeta {
   consejo: string | null;
 }
 
-/** Arma la tarjeta; null si el resumen es un informe viejo (texto suelto) o un JSON que no es una tarjeta. */
-export function armarTarjeta(resumen: string, datosAmbientales: unknown, deporte: string): TarjetaPronostico | null {
+/**
+ * Arma la tarjeta; null si el resumen es un informe viejo (texto suelto) o un JSON que no es una tarjeta.
+ * `horaActividad` ("08:00", en punto y en hora de Uruguay) es la hora a la que corresponden los datos de `clima`.
+ */
+export function armarTarjeta(
+  resumen: string,
+  datosAmbientales: unknown,
+  deporte: string,
+  horaActividad: string,
+): TarjetaPronostico | null {
   const textos = leerTextos(resumen);
   if (textos === null) return null;
 
@@ -104,6 +114,7 @@ export function armarTarjeta(resumen: string, datosAmbientales: unknown, deporte
     datos: datosDestacados(datos, deporte),
     avisos: textos.avisos,
     interpretacion: textos.interpretacion,
+    horas: horasDelPronostico(datos, horaActividad),
     mejorHorario,
     consejo: textos.consejo,
   };
@@ -175,6 +186,21 @@ function aDatosAmbientales(valor: unknown): DatosAmbientales {
     }
   }
   return typeof valor === 'object' && valor !== null ? (valor as DatosAmbientales) : {};
+}
+
+/** La tendencia guardada empieza en la hora siguiente: se le antepone la de la actividad, que está en `clima`. */
+function horasDelPronostico(datos: DatosAmbientales, horaActividad: string): HoraDeTendencia[] {
+  const horas = horasDeTendencia(datos);
+  const yaEstaLaDeLaActividad = horas.some(({ hora }) => hora === horaActividad);
+  const { probabilidadLluvia, viento } = datos.clima ?? {};
+  if (horas.length === 0 || yaEstaLaDeLaActividad || probabilidadLluvia === undefined || viento === undefined) return horas;
+  const horaDeLaActividad: HoraDeTendencia = {
+    hora: horaActividad,
+    probabilidadLluvia: Math.round(probabilidadLluvia),
+    viento: Math.round(viento),
+    unidadViento: datos.unidades?.viento ?? 'km/h',
+  };
+  return [horaDeLaActividad, ...horas];
 }
 
 function horasDeTendencia(datos: DatosAmbientales): HoraDeTendencia[] {

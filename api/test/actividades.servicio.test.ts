@@ -87,7 +87,7 @@ describe('CU09 – Detalle de actividad', () => {
     expect(detalle).toMatchObject({
       id: ACTIVIDAD_ID,
       nombre: 'Surf en La Paloma',
-      deporte: { id: 1, nombre: 'Surf' },
+      deporte: { id: 1, nombre: 'Surf', icono: null },
       estado: 'programada',
       fechaHoraInicio: '2026-11-07T10:30:00.000Z',
       nivel: 'intermedio',

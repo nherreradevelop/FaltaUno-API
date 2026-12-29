@@ -15,9 +15,14 @@ interface FilaPago {
   fecha_registro: Date;
   fecha_cursor: string;
   fecha_eliminacion: Date | null;
+  cerrado: boolean;
+  comprobante_id: string | null;
+  comprobante_tipo: string | null;
 }
 const columnas = `p.id,p.actividad_id,p.pagador_id,p.receptor_id,p.registrado_por_id,p.monto::text,p.version,
-  p.fecha_registro,p.fecha_eliminacion,
+  p.fecha_registro,p.fecha_eliminacion,p.comprobante_id,
+  (SELECT c.tipo FROM comprobante c WHERE c.id=p.comprobante_id) AS comprobante_tipo,
+  EXISTS(SELECT 1 FROM participacion s WHERE s.id IN (p.pagador_id,p.receptor_id) AND s.fecha_salida IS NOT NULL) AS cerrado,
   to_char(p.fecha_registro AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS fecha_cursor`;
 
 /** CU26: SQL parametrizado; comparte permisos, auditoría y balances con gastos. */
@@ -47,6 +52,13 @@ export class PagosRepositorio {
     return r.rows[0] ? aPago(r.rows[0]) : null;
   }
 
+  /** CU34 paso 4: los pagos de una página de movimientos, en una sola consulta. */
+  async porIds(ids: string[]): Promise<PagoDto[]> {
+    if (!ids.length) return [];
+    const r = await this.db.query<FilaPago>(`SELECT ${columnas} FROM pago p WHERE p.id=ANY($1::uuid[])`, [ids]);
+    return r.rows.map(aPago);
+  }
+
   async listar(actividadId: string, participacionId: string, cursor?: { fecha: string; id: string }) {
     const r = await this.db.query<FilaPago>(
       `SELECT ${columnas} FROM pago p WHERE p.actividad_id=$1 AND p.fecha_eliminacion IS NULL
@@ -72,14 +84,21 @@ export class PagosRepositorio {
     pagador: string,
     receptor: string,
     monto: number,
+    comprobanteId: string | null,
     crear: boolean,
   ) {
     if (crear)
       await this.db.query(
-        `INSERT INTO pago(id,actividad_id,registrado_por_id,pagador_id,receptor_id,monto) VALUES($1,$2,$3,$4,$5,$6)`,
-        [id, actividadId, autor, pagador, receptor, aDecimal(monto)],
+        `INSERT INTO pago(id,actividad_id,registrado_por_id,pagador_id,receptor_id,monto,comprobante_id)
+        VALUES($1,$2,$3,$4,$5,$6,$7)`,
+        [id, actividadId, autor, pagador, receptor, aDecimal(monto), comprobanteId],
       );
-    else await this.db.query('UPDATE pago SET monto=$2,version=version+1 WHERE id=$1', [id, aDecimal(monto)]);
+    else
+      await this.db.query('UPDATE pago SET monto=$2,comprobante_id=$3,version=version+1 WHERE id=$1', [
+        id,
+        aDecimal(monto),
+        comprobanteId,
+      ]);
   }
 
   async eliminar(id: string) {
@@ -122,5 +141,7 @@ function aPago(p: FilaPago): PagoDto {
     version: p.version,
     fechaRegistro: p.fecha_registro.toISOString(),
     eliminado: p.fecha_eliminacion !== null,
+    cerrado: p.cerrado,
+    comprobante: p.comprobante_id && p.comprobante_tipo ? { id: p.comprobante_id, tipo: p.comprobante_tipo } : null,
   };
 }

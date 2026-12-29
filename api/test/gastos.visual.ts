@@ -40,6 +40,7 @@ async function iniciar() {
     '005_cu23_cu24_cu25_gastos.sql',
     '006_notificaciones_gastos.sql',
     '007_cu26_pagos.sql',
+    '014_cu34_gastos_en_cualquier_momento.sql',
   ])
     await db.query(readFileSync(path.resolve(__dirname, '../../db/migrations', nombre), 'utf8'));
   const [usuario, otro, actividad, participacion, participacionOtro, invitado] = Array.from({ length: 6 }, () => randomUUID());
@@ -74,6 +75,8 @@ async function iniciar() {
     montoCentesimos: 120000,
     pagadorId: `p:${participacion}`,
     participantes: [`p:${participacionOtro}`],
+    paraTodos: false,
+    comprobanteId: null,
   });
   const redis = new Redis('redis://127.0.0.1:6379/15');
   const sesiones = new SesionesRepositorio(redis, 1);
@@ -134,6 +137,7 @@ async function iniciar() {
   const desconectarFinanzas = conectarActualizacionesFinancieras(
     eventosGastos,
     eventosPagos,
+    crearEventosDeActividades(logger),
     new FinanzasTiempoRealObservador(new FinanzasTiempoRealRepositorio(db), tiempoReal),
   );
   servidor.listen(3001, '0.0.0.0', () =>

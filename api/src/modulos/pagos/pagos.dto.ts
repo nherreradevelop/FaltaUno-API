@@ -1,8 +1,13 @@
 import { z } from 'zod';
-import type { BalanceDto, OpcionesGasto, AccionGasto } from '../gastos/gastos.dto';
+import type { BalanceDto, ComprobanteDto, OpcionesGasto, AccionGasto } from '../gastos/gastos.dto';
 
 // El servicio valida el importe contra la deuda vigente para informar siempre su máximo (E1).
-export const esquemaMontoPago = z.object({ montoCentesimos: z.unknown() }).strict();
+export const esquemaMontoPago = z
+  .object({
+    montoCentesimos: z.unknown(),
+    comprobanteId: z.string().uuid('Volvé a adjuntar el comprobante.').nullable().default(null),
+  })
+  .strict();
 export const esquemaDatosPago = esquemaMontoPago.extend({
   pagadorId: z.string().uuid('Seleccioná al participante que pagó.'),
   receptorId: z.string().uuid('Seleccioná al participante que cobró.'),
@@ -21,6 +26,7 @@ export interface DatosPago {
   pagadorId?: string;
   receptorId?: string;
   montoCentesimos?: unknown;
+  comprobanteId?: string | null;
 }
 export interface PagoDto {
   id: string;
@@ -32,6 +38,9 @@ export interface PagoDto {
   version: number;
   fechaRegistro: string;
   eliminado: boolean;
+  /** CU24 RN11: una de las dos partes ya no participa, así que el monto no cambia más. */
+  cerrado: boolean;
+  comprobante: ComprobanteDto | null;
 }
 export interface ResultadoPago {
   pago: PagoDto;

@@ -144,13 +144,12 @@ describe('CU23–CU25 – servicio de gastos sin dependencias externas', () => {
   );
 
   it.each([
-    ['programada', new Date('2026-12-15T18:00:00Z')],
     ['archivada', new Date('2026-12-01T18:00:00Z')],
     ['cancelada', new Date('2026-12-13T18:00:00Z')],
     ['iniciada', new Date(AHORA.getTime() - 14 * 86400000)],
   ])('RN: %s o plazo vencido permite consulta pero rechaza escritura (%s)', async (estado, inicio) => {
     const { servicio, tx, notificar } = armarGastos();
-    tx.actividad.mockResolvedValue({ estado, inicio, participacion_id: PARTICIPACION });
+    tx.actividad.mockResolvedValue({ estado, inicio, participacion_id: PARTICIPACION, comprobante_obligatorio: false });
     expect(await servicio.opciones(YO, ACTIVIDAD)).toMatchObject({ puedeEscribir: false, motivo: expect.any(String) });
     await expect(servicio.ejecutar(YO, ACTIVIDAD, CLAVE, 'registrar', DATOS_GASTO)).rejects.toMatchObject({
       codigo: 'ACTIVIDAD_NO_ADMITE_GASTOS',
@@ -165,6 +164,7 @@ describe('CU23–CU25 – servicio de gastos sin dependencias externas', () => {
       estado: 'iniciada',
       inicio: new Date(AHORA.getTime() - 14 * 86400000 + 1),
       participacion_id: PARTICIPACION,
+      comprobante_obligatorio: false,
     });
     expect(await servicio.opciones(YO, ACTIVIDAD)).toMatchObject({ puedeEscribir: true, motivo: null });
   });
@@ -173,7 +173,7 @@ describe('CU23–CU25 – servicio de gastos sin dependencias externas', () => {
     const { servicio, tx } = armarGastos();
     tx.actividad.mockResolvedValue(null);
     await expect(servicio.balances(YO, ACTIVIDAD)).rejects.toMatchObject({ estado: 404, codigo: 'ACTIVIDAD_NO_DISPONIBLE' });
-    tx.actividad.mockResolvedValue({ estado: 'iniciada', inicio: AHORA, participacion_id: null });
+    tx.actividad.mockResolvedValue({ estado: 'iniciada', inicio: AHORA, participacion_id: null, comprobante_obligatorio: false });
     await expect(servicio.listar(YO, ACTIVIDAD)).rejects.toMatchObject({ estado: 403, codigo: 'GASTOS_SIN_PERMISO' });
     expect(tx.balances).not.toHaveBeenCalled();
     expect(tx.listar).not.toHaveBeenCalled();
@@ -271,5 +271,46 @@ describe('CU23–CU25 – servicio de gastos sin dependencias externas', () => {
       resultado: 'rechazada',
       codigo: 'BALANCE_FUERA_DE_RANGO',
     });
+  });
+
+  it('CU23 RN2 y RN8: programada admite gastos y con paraTodos reparte entre quienes participan ahora', async () => {
+    const { servicio, tx } = armarGastos();
+    tx.actividad.mockResolvedValue({
+      estado: 'programada',
+      inicio: new Date('2026-12-20T18:00:00Z'),
+      participacion_id: PARTICIPACION,
+      comprobante_obligatorio: false,
+    });
+    await servicio.ejecutar(YO, ACTIVIDAD, CLAVE, 'registrar', { ...DATOS_GASTO, paraTodos: true, participantes: [] });
+    const partes = tx.guardar.mock.calls[0][5];
+    expect(partes.map((parte) => parte.personaId).sort()).toEqual(PERSONAS.map((persona) => persona.id).sort());
+  });
+
+  it('CU23 RN11: sin comprobante, lo rechaza si el organizador lo exige', async () => {
+    const { servicio, tx } = armarGastos();
+    tx.actividad.mockResolvedValue({
+      estado: 'iniciada',
+      inicio: AHORA,
+      participacion_id: PARTICIPACION,
+      comprobante_obligatorio: true,
+    });
+    await expect(servicio.ejecutar(YO, ACTIVIDAD, CLAVE, 'registrar', DATOS_GASTO)).rejects.toMatchObject({
+      codigo: 'COMPROBANTE_OBLIGATORIO',
+    });
+    expect(tx.guardar).not.toHaveBeenCalled();
+  });
+
+  it('CU24 E5 y CU25 E3: con alguien que ya salió solo cambian el concepto y el comprobante', async () => {
+    const { servicio, tx } = armarGastos();
+    tx.detalle.mockResolvedValue({ ...GASTO, cerrado: true });
+    const editar = (cambios: Partial<typeof DATOS_GASTO>) =>
+      servicio.ejecutar(YO, ACTIVIDAD, CLAVE, 'editar', { ...DATOS_GASTO, ...cambios }, GASTO_ID, GASTO.version);
+    await expect(editar({ montoCentesimos: 5 })).rejects.toMatchObject({ codigo: 'GASTO_CERRADO' });
+    await expect(servicio.ejecutar(YO, ACTIVIDAD, CLAVE, 'eliminar', null, GASTO_ID, GASTO.version)).rejects.toMatchObject({
+      codigo: 'GASTO_CERRADO',
+    });
+    await editar({ concepto: 'Agua fría' });
+    expect(tx.guardarSinMontos).toHaveBeenCalledWith(GASTO_ID, 'Agua fría', null);
+    expect(tx.guardar).not.toHaveBeenCalled();
   });
 });

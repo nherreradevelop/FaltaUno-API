@@ -11,7 +11,10 @@ export const esquemaDatosGasto = z
       .positive('Ingresá un monto mayor que cero.')
       .max(MAXIMO_MONTO_CENTESIMOS, 'El monto supera la capacidad del sistema.'),
     pagadorId: esquemaPersonaGasto,
-    participantes: z.array(esquemaPersonaGasto).min(1, 'Seleccioná al menos un participante.'),
+    // CU23 RN8: con paraTodos, la API reparte entre quienes participan al guardar y no usa esta lista
+    paraTodos: z.boolean().default(false),
+    participantes: z.array(esquemaPersonaGasto).default([]),
+    comprobanteId: z.string().uuid('Volvé a adjuntar el comprobante.').nullable().default(null),
   })
   .strict();
 export const esquemaVersionGasto = z
@@ -42,6 +45,15 @@ export interface GastoDto {
   fechaRegistro: string;
   eliminado: boolean;
   partes: ParteGasto[];
+  /** CU23 RN8: se vuelve a dividir solo cuando alguien se une o sale. */
+  paraTodos: boolean;
+  /** CU24 RN11: involucra a alguien que ya salió, así que sus montos no cambian más. */
+  cerrado: boolean;
+  comprobante: ComprobanteDto | null;
+}
+export interface ComprobanteDto {
+  id: string;
+  tipo: string;
 }
 export interface BalanceDto {
   deudorId: string;
@@ -57,6 +69,10 @@ export interface OpcionesGasto {
   puedeEscribir: boolean;
   motivo: string | null;
   participacionActualId: string;
+  /** CU34 RN8: quienes ya no participan pero figuran en gastos, pagos o recálculos. Solo para mostrar su nombre. */
+  personasQueSalieron: PersonaGasto[];
+  /** CU10 RN12: lo define el organizador al crear la actividad. */
+  comprobanteObligatorio: boolean;
 }
 export interface PaginaGastos {
   gastos: GastoDto[];

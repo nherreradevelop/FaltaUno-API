@@ -4,6 +4,8 @@ import type { Contexto } from '../../contexto';
 import { enTransaccion } from '../../infra/postgres';
 import { GastosControlador } from './gastos.controlador';
 import { GastosRepositorio } from './gastos.repositorio';
+import { MovimientosRepositorio } from './movimientos.repositorio';
+import { MovimientosServicio } from './movimientos.servicio';
 import { GastosServicio } from './gastos.servicio';
 import { AppError } from '../../comun/errores';
 import { esquemaIdGasto } from './gastos.dto';
@@ -21,9 +23,13 @@ export function crearRutasGastos(contexto: Contexto): Router {
           'No se pudo persistir la auditoría de una operación rechazada.',
         ),
     }),
+    new MovimientosServicio({
+      transaccion: (operacion) => enTransaccion(contexto.db, (tx) => operacion(new MovimientosRepositorio(tx))),
+    }),
   );
   const rutas = Router({ mergeParams: true });
   rutas.use(crearRequiereSesion(contexto.sesiones));
+  rutas.get('/movimientos', controlador.verMovimientos); // CU34
   rutas.get('/gastos', controlador.listar);
   rutas.get('/gastos/opciones', controlador.opciones);
   rutas.get('/gastos/:gastoId', controlador.detalle);

@@ -14,12 +14,14 @@ export const esquemasSwaggerGastos = {
   DatosGasto: {
     type: 'object',
     additionalProperties: false,
-    required: ['concepto', 'montoCentesimos', 'pagadorId', 'participantes'],
+    required: ['concepto', 'montoCentesimos', 'pagadorId'],
     properties: {
       concepto: { type: 'string', minLength: 1, maxLength: 150 },
       montoCentesimos: monto,
       pagadorId: personaId,
-      participantes: { type: 'array', minItems: 1, uniqueItems: true, items: personaId },
+      paraTodos: { type: 'boolean', default: false, description: 'CU23 RN8: reparte entre todos y se recalcula solo.' },
+      participantes: { type: 'array', uniqueItems: true, items: personaId, description: 'Obligatorio si paraTodos es false.' },
+      comprobanteId: { ...id, nullable: true, description: 'Id que devolvió POST /comprobantes.' },
     },
   },
   Gasto: {
@@ -47,13 +49,24 @@ export const esquemasSwaggerGastos = {
       fechaRegistro: { type: 'string', format: 'date-time' },
       eliminado: { type: 'boolean' },
       partes: { type: 'array', items: parte },
+      paraTodos: { type: 'boolean' },
+      cerrado: { type: 'boolean', description: 'CU24 RN11: involucra a alguien que ya salió.' },
+      comprobante: { type: 'object', nullable: true, properties: { id, tipo: { type: 'string' } } },
     },
   },
   ResultadoGasto: {
     type: 'object',
     properties: { gasto: { $ref: '#/components/schemas/Gasto' }, sinCambios: { type: 'boolean' } },
   },
-  BalanceGasto: { type: 'object', properties: { deudorId: id, acreedorId: id, montoCentesimos: monto } },
+  BalanceGasto: {
+    type: 'object',
+    properties: {
+      deudorId: id,
+      acreedorId: id,
+      montoCentesimos: monto,
+      invitados: { type: 'array', items: { type: 'string' }, description: 'Invitados externos incluidos (solo en movimientos).' },
+    },
+  },
   PersonaGasto: {
     type: 'object',
     properties: {
@@ -100,6 +113,47 @@ const version = { type: 'object', required: ['version'], properties: { version: 
 const body = (schema: Record<string, unknown>) => ({ required: true, content: { 'application/json': { schema } } });
 const resultado = { $ref: '#/components/schemas/ResultadoGasto' };
 export const rutasSwaggerGastos = {
+  '/actividades/{actividadId}/movimientos': {
+    get: {
+      ...comun,
+      summary: 'CU34 – Gastos, pagos y recálculos en una sola lista, con el saldo de cada persona',
+      parameters: [actividad, { in: 'query', name: 'cursor', schema: { type: 'string' } }],
+      responses: {
+        200: respuesta({
+          type: 'object',
+          properties: {
+            movimientos: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  tipo: { type: 'string', enum: ['gasto', 'pago', 'recalculo'] },
+                  gasto: { $ref: '#/components/schemas/Gasto' },
+                  pago: { $ref: '#/components/schemas/Pago' },
+                  recalculo: {
+                    type: 'object',
+                    properties: {
+                      id,
+                      participacionId: id,
+                      motivo: { type: 'string', enum: ['union', 'salida', 'remocion'] },
+                      gastosAfectados: { type: 'integer' },
+                      fecha: { type: 'string', format: 'date-time' },
+                    },
+                  },
+                },
+              },
+            },
+            siguienteCursor: { type: 'string', nullable: true },
+            totalGastadoCentesimos: { type: 'integer' },
+            miParteCentesimos: { type: 'integer' },
+            balances: { type: 'array', items: { $ref: '#/components/schemas/BalanceGasto' } },
+            opciones: { $ref: '#/components/schemas/OpcionesGasto' },
+          },
+        }),
+        ...errores,
+      },
+    },
+  },
   '/actividades/{actividadId}/gastos': {
     get: {
       ...comun,

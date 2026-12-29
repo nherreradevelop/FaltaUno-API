@@ -50,6 +50,8 @@ export const DATOS_GASTO: DatosGasto = {
   montoCentesimos: 1001,
   pagadorId: PERSONAS[0].id,
   participantes: [PERSONAS[0].id, PERSONAS[1].id],
+  paraTodos: false,
+  comprobanteId: null,
 };
 export const GASTO: GastoDto = {
   id: GASTO_ID,
@@ -65,6 +67,9 @@ export const GASTO: GastoDto = {
     { personaId: PERSONAS[0].id, participacionId: PARTICIPACION, montoCentesimos: 501 },
     { personaId: PERSONAS[1].id, participacionId: PARTICIPACION_OTRO, montoCentesimos: 500 },
   ],
+  paraTodos: false,
+  cerrado: false,
+  comprobante: null,
 };
 export const PAGO: PagoDto = {
   id: PAGO_ID,
@@ -76,6 +81,8 @@ export const PAGO: PagoDto = {
   version: 2,
   fechaRegistro: INICIO.toISOString(),
   eliminado: false,
+  cerrado: false,
+  comprobante: null,
 };
 export const DEUDA = { deudorId: PARTICIPACION, acreedorId: PARTICIPACION_OTRO, montoCentesimos: 1000 };
 
@@ -89,8 +96,11 @@ const sinSql: Ejecutor = {
 export function dobleGastos(repo = new GastosRepositorio(sinSql)) {
   const actividad = jest
     .spyOn(repo, 'actividad')
-    .mockResolvedValue({ estado: 'iniciada', inicio: INICIO, participacion_id: PARTICIPACION });
+    .mockResolvedValue({ estado: 'iniciada', inicio: INICIO, participacion_id: PARTICIPACION, comprobante_obligatorio: false });
   const personas = jest.spyOn(repo, 'personas').mockResolvedValue(PERSONAS);
+  jest.spyOn(repo, 'personasQueSalieron').mockResolvedValue([]);
+  const usoDeComprobante = jest.spyOn(repo.comprobantes, 'uso').mockResolvedValue(null);
+  const guardarSinMontos = jest.spyOn(repo, 'guardarSinMontos').mockResolvedValue();
   const detalle = jest.spyOn(repo, 'detalle').mockImplementation(async (_actividad, gastoId) => ({ ...GASTO, id: gastoId }));
   const listar = jest.spyOn(repo, 'listar').mockResolvedValue({ gastos: [GASTO], siguienteCursor: null });
   const balances = jest.spyOn(repo, 'balances').mockResolvedValue([DEUDA]);
@@ -106,6 +116,8 @@ export function dobleGastos(repo = new GastosRepositorio(sinSql)) {
     repo,
     actividad,
     personas,
+    usoDeComprobante,
+    guardarSinMontos,
     detalle,
     listar,
     balances,
