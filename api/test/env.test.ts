@@ -10,6 +10,18 @@ const variablesDestino = [
   'ACTIVIDAD_DESTINO_PROVISIONAL_DEPARTAMENTO',
 ];
 
+describe('CU16 configuración de retención', () => {
+  it('usa seis meses por defecto y admite otro plazo configurado', () => {
+    expect(leerConfig({ ...entornoValido, CHAT_ACTIVIDAD_RETENCION_MESES: undefined }).CHAT_ACTIVIDAD_RETENCION_MESES).toBe(6);
+    expect(leerConfig({ ...entornoValido, CHAT_ACTIVIDAD_RETENCION_MESES: '12' }).CHAT_ACTIVIDAD_RETENCION_MESES).toBe(12);
+  });
+  it.each(['0', '-1', '1.5', 'Infinity', 'texto', '1201'])('rechaza un plazo inválido: %s', (valor) => {
+    expect(() => leerConfig({ ...entornoValido, CHAT_ACTIVIDAD_RETENCION_MESES: valor })).toThrow(
+      'CHAT_ACTIVIDAD_RETENCION_MESES',
+    );
+  });
+});
+
 describe('CU10 configuración del destino provisional', () => {
   it('convierte las coordenadas configuradas y normaliza el departamento sin usar la ubicación de ejemplo', () => {
     expect(

@@ -1,6 +1,30 @@
 import type { Logger } from './infra/logger';
 import type { EventoMensajeria } from './modulos/mensajeria/mensajeria.eventos';
 import type { MensajeriaObservador } from './modulos/mensajeria/mensajeria.observador';
+import type { EventoChatActividad } from './modulos/chat-actividad/chat-actividad.servicio';
+import type { ChatActividadObservador } from './modulos/chat-actividad/chat-actividad.observador';
+
+/** CU16: avisos posteriores al commit y revocación visible de CU31 y CU12, compartiendo el canal de la sesión. */
+export function conectarChatActividad(
+  eventos: Observable<EventoChatActividad>,
+  observador: Pick<ChatActividadObservador, 'actualizar'>,
+  actividades: EventosDeActividades,
+  tiempoReal: Pick<TiempoReal, 'emitirAUsuario'>,
+): () => void {
+  const desconectar = [
+    eventos.suscribir((evento) => observador.actualizar(evento)),
+    actividades.participanteRemovido.suscribir(({ actividadId, usuarioId }) => {
+      tiempoReal.emitirAUsuario(usuarioId, 'chatActividad:actualizada', { actividadId });
+    }),
+    actividades.participanteAbandono.suscribir(({ actividadId, usuarioId }) => {
+      tiempoReal.emitirAUsuario(usuarioId, 'chatActividad:actualizada', { actividadId });
+    }),
+    actividades.actividadArchivada.suscribir(({ actividadId, participantes }) => {
+      for (const usuarioId of participantes) tiempoReal.emitirAUsuario(usuarioId, 'chatActividad:actualizada', { actividadId });
+    }),
+  ];
+  return () => desconectar.forEach((salir) => salir());
+}
 
 /** CU07: observadores independientes; una falla push no impide la actualización de las pantallas. */
 export function conectarMensajeria(eventos: Observable<EventoMensajeria>, observador: MensajeriaObservador): () => void {

@@ -1,10 +1,15 @@
 import { iniciarRetencionPagos } from './modulos/pagos/pagos-retencion';
+import { AccesoChatPostgres } from './modulos/chat-actividad/acceso-chat.repositorio';
+import { ChatActividadRepositorio } from './modulos/chat-actividad/chat-actividad.repositorio';
+import { ChatActividadServicio, type EventoChatActividad } from './modulos/chat-actividad/chat-actividad.servicio';
+import { ChatActividadObservador } from './modulos/chat-actividad/chat-actividad.observador';
+import { RetencionChatActividad } from './modulos/chat-actividad/chat-actividad.retencion';
 import { MensajeriaRepositorio } from './modulos/mensajeria/mensajeria.repositorio';
 import { UsuariosChatRepositorio } from './modulos/mensajeria/usuarios-chat.repositorio';
 import { MensajeriaServicio } from './modulos/mensajeria/mensajeria.servicio';
 import { MensajeriaObservador } from './modulos/mensajeria/mensajeria.observador';
 import type { EventoMensajeria } from './modulos/mensajeria/mensajeria.eventos';
-import { conectarMensajeria } from './suscripciones';
+import { conectarChatActividad, conectarMensajeria } from './suscripciones';
 import { createServer } from 'node:http';
 import { crearApp } from './app';
 import { leerConfig } from './config/env';
@@ -165,6 +170,36 @@ function iniciar(): void {
     eventosActividades,
     eventosAmigos: crearEventosDeAmigos(logger),
   };
+  const accesoChat = new AccesoChatPostgres(db);
+  const repositorioChat = new ChatActividadRepositorio(mongo.db);
+  void repositorioChat
+    .crearIndices()
+    .catch(() => logger.error({ evento: 'chat_actividad_indices' }, 'No se pudieron crear los índices del chat grupal.'));
+  const eventosChat = new Observable<EventoChatActividad>(() =>
+    logger.error({ evento: 'chat_actividad_aviso_error' }, 'No se pudo avisar del nuevo mensaje. El mensaje se conserva.'),
+  );
+  const observadorChat = new ChatActividadObservador(accesoChat, tiempoReal, logger, pushAndroid, silencios);
+  const desconectarChat = conectarChatActividad(eventosChat, observadorChat, contexto.eventosActividades, tiempoReal);
+  contexto.chatActividad = new ChatActividadServicio(
+    accesoChat,
+    repositorioChat,
+    new UsuariosChatRepositorio(db),
+    eventosChat,
+    config.MENSAJERIA_MAX_CARACTERES,
+    config.CHAT_ACTIVIDAD_RETENCION_MESES,
+  );
+  servidor.once('close', desconectarChat);
+  const detenerRetencionChat = new RetencionChatActividad(
+    db,
+    repositorioChat,
+    config.CHAT_ACTIVIDAD_RETENCION_MESES,
+    logger,
+  ).iniciar();
+  servidor.once('close', detenerRetencionChat);
+  process.once('SIGTERM', detenerRetencionChat);
+  process.once('SIGINT', detenerRetencionChat);
+  process.once('SIGTERM', desconectarChat);
+  process.once('SIGINT', desconectarChat);
   const desconectarActividades = conectarActualizacionesDeActividades(contexto.eventosActividades, tiempoReal);
   servidor.once('close', desconectarActividades);
   process.once('SIGTERM', desconectarActividades);

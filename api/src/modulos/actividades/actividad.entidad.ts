@@ -64,7 +64,7 @@ const REGLAS_DE_OPCIONES: Record<OpcionDeActividad, ReglaDeOpcion> = {
   // Pendiente: CU18 – con la actividad Iniciada solo se podrá unir quien acepte una invitación, no navegando a ella
   unirse: { roles: ['ninguno'], estados: ['programada'] }, // CU11
   abandonar: { roles: ['participante'], estados: ['programada', 'iniciada'] }, // CU12 RN1 y RN2: el organizador no abandona
-  verChat: { roles: QUIENES_FORMAN_PARTE, estados: ['programada', 'iniciada', 'archivada'] }, // CU16, RN5
+  verChat: { roles: QUIENES_FORMAN_PARTE, estados: TODOS_LOS_ESTADOS }, // CU16 RN5–RN6: lectura también en canceladas
   verGastos: { roles: QUIENES_FORMAN_PARTE, estados: TODOS_LOS_ESTADOS }, // CU34 RN4 y CU13 RN6
   invitarAmigos: { roles: QUIENES_FORMAN_PARTE, estados: ['programada'] }, // CU17
   modificarParticipacion: { roles: QUIENES_FORMAN_PARTE, estados: ['programada'] }, // CU28

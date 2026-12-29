@@ -2,6 +2,7 @@ import { rutasSwaggerComprobantes } from './modulos/comprobantes/comprobantes.sw
 import { esquemasSwaggerSalida, rutasSwaggerSalida } from './modulos/actividades/salir-actividad.swagger';
 import { esquemasSwaggerPagos, rutasSwaggerPagos } from './modulos/pagos/pagos.swagger';
 import { rutasSwaggerMensajeria } from './modulos/mensajeria/mensajeria.swagger';
+import { rutasSwaggerChatActividad } from './modulos/chat-actividad/chat-actividad.swagger';
 import {
   operacionSilencioActividad,
   operacionRemoverParticipante,
@@ -373,6 +374,7 @@ export const documentoSwagger = {
   },
   paths: {
     ...rutasSwaggerMensajeria,
+    ...rutasSwaggerChatActividad,
     ...rutasSwaggerGastos,
     ...rutasSwaggerComprobantes,
     ...rutasSwaggerSalida,

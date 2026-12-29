@@ -88,8 +88,8 @@ describe('CU09 – Actividad (entidad)', () => {
       ['archivada', 'ninguno', ['verParticipantes', 'verMapa']],
       // E1 / RN3: cancelada, solo consulta
       ['cancelada', 'ninguno', ['verParticipantes', 'verMapa']],
-      ['cancelada', 'participante', ['verParticipantes', 'verMapa', 'verGastos']],
-      ['cancelada', 'organizador', ['verParticipantes', 'verMapa', 'verGastos']],
+      ['cancelada', 'participante', ['verParticipantes', 'verMapa', 'verChat', 'verGastos']],
+      ['cancelada', 'organizador', ['verParticipantes', 'verMapa', 'verChat', 'verGastos']],
     ];
 
     it.each(casos)('%s como %s', (estado, rol, opcionesEsperadas) => {

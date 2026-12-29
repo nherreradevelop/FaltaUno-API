@@ -3,6 +3,7 @@
  * Pendiente: CU13, CU17, CU21, CU29, CU32, CU36 y CU38.
  */
 export const TIPOS_NOTIFICACION = [
+  'mensajeActividad', // CU16: transporte push, sin persistencia en campana, igual que CU07.
   'mensajePrivado', // CU07: solo transporte push; nunca se persiste en la campana.
   'gastoRegistrado', // CU23 – Pagador y usuarios del reparto
   'gastoEditado', // CU24 – Solo pagador y reparto nuevos, según alcance acordado
