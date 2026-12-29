@@ -30,6 +30,7 @@ async function iniciar() {
     '005_cu23_cu24_cu25_gastos.sql',
     '006_notificaciones_gastos.sql',
     '007_cu26_pagos.sql',
+    '014_cu34_gastos_en_cualquier_momento.sql',
   ]) {
     await db.query(readFileSync(path.resolve(__dirname, '../../db/migrations', nombre), 'utf8'));
   }

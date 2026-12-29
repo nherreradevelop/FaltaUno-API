@@ -47,6 +47,7 @@ describe('CU09 – Actividad (entidad)', () => {
           'verMapa',
           'abandonar',
           'verChat',
+          'verGastos',
           'invitarAmigos',
           'modificarParticipacion',
           'silenciar',
@@ -60,6 +61,7 @@ describe('CU09 – Actividad (entidad)', () => {
           'verParticipantes',
           'verMapa',
           'verChat',
+          'verGastos',
           'invitarAmigos',
           'modificarParticipacion',
           'silenciar',
@@ -70,7 +72,11 @@ describe('CU09 – Actividad (entidad)', () => {
         ],
       ],
       ['iniciada', 'ninguno', ['verParticipantes', 'verMapa', 'compartir']],
-      ['iniciada', 'participante', ['verParticipantes', 'verMapa', 'verChat', 'verGastos', 'silenciar', 'valorar', 'compartir']],
+      [
+        'iniciada',
+        'participante',
+        ['verParticipantes', 'verMapa', 'abandonar', 'verChat', 'verGastos', 'silenciar', 'valorar', 'compartir'],
+      ],
       [
         'iniciada',
         'organizador',
@@ -82,8 +88,8 @@ describe('CU09 – Actividad (entidad)', () => {
       ['archivada', 'ninguno', ['verParticipantes', 'verMapa']],
       // E1 / RN3: cancelada, solo consulta
       ['cancelada', 'ninguno', ['verParticipantes', 'verMapa']],
-      ['cancelada', 'participante', ['verParticipantes', 'verMapa', 'verChat']],
-      ['cancelada', 'organizador', ['verParticipantes', 'verMapa', 'verChat']],
+      ['cancelada', 'participante', ['verParticipantes', 'verMapa', 'verChat', 'verGastos']],
+      ['cancelada', 'organizador', ['verParticipantes', 'verMapa', 'verChat', 'verGastos']],
     ];
 
     it.each(casos)('%s como %s', (estado, rol, opcionesEsperadas) => {

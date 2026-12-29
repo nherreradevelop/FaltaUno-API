@@ -58,6 +58,8 @@ integracion('CU26 pagos HTTP/SQL reales y retención', () => {
     montoCentesimos: 300,
     pagadorId: `p:${participacionA}`,
     participantes: [`p:${participacionB}`],
+    paraTodos: false,
+    comprobanteId: null,
     ...cambios,
   });
   const crear = (cambios: Partial<DatosGasto> = {}, clave = randomUUID()) =>
@@ -84,6 +86,7 @@ integracion('CU26 pagos HTTP/SQL reales y retención', () => {
       '005_cu23_cu24_cu25_gastos.sql',
       '006_notificaciones_gastos.sql',
       '007_cu26_pagos.sql',
+      '014_cu34_gastos_en_cualquier_momento.sql',
     ])
       await db.query(readFileSync(path.resolve(__dirname, '../../db/migrations', archivo), 'utf8'));
     await db.query(
@@ -265,6 +268,7 @@ integracion('CU26 pagos HTTP/SQL reales y retención', () => {
     const desconectar = conectarActualizacionesFinancieras(
       eventosGastos,
       eventosPagos,
+      crearEventosDeActividades(logger),
       new FinanzasTiempoRealObservador(new FinanzasTiempoRealRepositorio(db), tiempoReal),
     );
     await new Promise<void>((resolve) => canalServidor.listen(0, '127.0.0.1', resolve));
@@ -371,10 +375,14 @@ integracion('CU26 pagos HTTP/SQL reales y retención', () => {
     await pagar(300);
     await expect(pagar()).rejects.toMatchObject({ codigo: 'SIN_DEUDA_PENDIENTE' });
   });
-  it.each(['archivada', 'programada', 'cancelada'])('E3/RN6: estado %s no admite escrituras', async (estado) => {
+  it.each(['archivada'])('E3/RN6: estado %s no admite escrituras', async (estado) => {
     await db.query('UPDATE actividad SET estado=$2,fecha_archivado=now() WHERE id=$1', [actividad, estado]);
     await expect(pagar()).rejects.toMatchObject({ codigo: 'ACTIVIDAD_NO_ADMITE_PAGOS' });
     expect((await pagos.listar(usuarioB, actividad)).pagos).toEqual([]);
+  });
+  it.each(['programada', 'cancelada'])('RN6: estado %s admite pagos', async (estado) => {
+    await db.query('UPDATE actividad SET estado=$2 WHERE id=$1', [actividad, estado]);
+    await expect(pagar()).resolves.toMatchObject({ sinCambios: false });
   });
   it('RN6/glosario: rechaza al cumplirse 14 días aunque CU32 todavía no haya archivado', async () => {
     await db.query("UPDATE actividad SET fecha_hora_inicio=now()-interval '14 days' WHERE id=$1", [actividad]);

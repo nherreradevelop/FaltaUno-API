@@ -47,10 +47,13 @@ function preparar(escenario: Escenario = {}) {
     registrarParticipacion: jest.fn(async (_actividadId: string, _usuarioId: string, participacion: NuevaParticipacion) => {
       if (escenario.falla) throw escenario.falla;
       registradas.push(participacion);
+      return 'participacion-nueva';
     }),
   };
+  const reparto = { recalcular: jest.fn().mockResolvedValue(undefined), parteSiSeUne: jest.fn().mockResolvedValue(0) };
   const dependencias: DependenciasUnirseActividad = {
-    transaccion: async (operacion) => operacion(repositorio),
+    transaccion: async (operacion) => operacion(repositorio, reparto),
+    reparto,
     mapas: { resolver: jest.fn().mockResolvedValue(LUGAR_ACTIVIDAD) },
     puntos: { resolver: jest.fn().mockImplementation(async (punto) => ({ ...LUGAR_ACTIVIDAD, ...punto })) },
     eventos,
@@ -62,6 +65,7 @@ function preparar(escenario: Escenario = {}) {
     servicio: new UnirseActividadServicio(dependencias),
     dependencias,
     repositorio,
+    reparto,
     registradas,
     eventosRecibidos,
     logger,

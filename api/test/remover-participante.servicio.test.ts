@@ -1,3 +1,4 @@
+import type { GastoPagado } from '../src/modulos/gastos/reparto.repositorio';
 import { AppError } from '../src/comun/errores';
 import type { EstadoActividad } from '../src/modulos/actividades/actividad.entidad';
 import { esquemaRemoverParticipante } from '../src/modulos/actividades/actividades.dto';
@@ -15,6 +16,8 @@ const ANTES_DEL_INICIO = new Date('2026-11-06T10:30:00.000Z');
 const DESPUES_DEL_INICIO = new Date('2026-11-07T11:00:00.000Z');
 
 interface Escenario {
+  saldo?: number;
+  gastosPagados?: GastoPagado[];
   estado?: EstadoActividad;
   cupoMaximo?: number;
   cuposOcupados?: number;
@@ -61,8 +64,18 @@ function preparar(escenario: Escenario = {}) {
       return true;
     }),
   };
+  const gastos = {
+    calcularBalancesSiSale: jest.fn(async () =>
+      escenario.saldo ? [{ deudorId: PARTICIPACION, acreedorId: 'otra-participacion', montoCentesimos: escenario.saldo }] : [],
+    ),
+  };
+  const reparto = {
+    gastosPagadosPor: jest.fn(async () => escenario.gastosPagados ?? []),
+    quitarDeGastosParaTodos: jest.fn().mockResolvedValue(undefined),
+    recalcular: jest.fn().mockResolvedValue(undefined),
+  };
   const dependencias: DependenciasRemoverParticipante = {
-    transaccion: async (operacion) => operacion(repositorio),
+    transaccion: async (operacion) => operacion(repositorio, gastos, reparto),
     eventos,
     logger,
     estados: { iniciarSiCorresponde: jest.fn(async () => true) },
@@ -72,6 +85,7 @@ function preparar(escenario: Escenario = {}) {
     servicio: new RemoverParticipanteServicio(dependencias),
     dependencias,
     repositorio,
+    reparto,
     salidas,
     eventosRecibidos,
     logger,
@@ -218,5 +232,23 @@ describe('CU31 – Remover a un participante', () => {
     );
     await terminarObservadores();
     expect(eventosRecibidos).toEqual([]);
+  });
+
+  it('RN9: quita sus partes y vuelve a dividir los gastos en la misma transacción', async () => {
+    const { servicio, reparto } = preparar();
+    await servicio.remover(ORGANIZADORA, ACTIVIDAD_ID, PARTICIPANTE, datos());
+    expect(reparto.quitarDeGastosParaTodos).toHaveBeenCalledWith(ACTIVIDAD_ID, PARTICIPACION);
+    expect(reparto.recalcular).toHaveBeenCalledWith(ACTIVIDAD_ID, PARTICIPACION, 'remocion');
+  });
+
+  it('E4 / RN10: con gastos pagados o saldos no lo remueve', async () => {
+    const gasto = { id: 'g', concepto: 'Nafta', montoCentesimos: 1, version: 1, hayOtrosEnElReparto: true };
+    for (const escenario of [{ gastosPagados: [gasto] }, { saldo: 500 }]) {
+      const { servicio, salidas } = preparar(escenario);
+      expect(await codigoDeError(servicio.remover(ORGANIZADORA, ACTIVIDAD_ID, PARTICIPANTE, datos()))).toBe(
+        '409 PARTICIPANTE_CON_GASTOS',
+      );
+      expect(salidas).toEqual([]);
+    }
   });
 });

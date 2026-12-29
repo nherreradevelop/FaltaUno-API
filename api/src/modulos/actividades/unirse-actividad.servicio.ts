@@ -7,16 +7,21 @@ import type { EventosDeActividades } from './actividades.eventos';
 import type { ActividadesRepositorio } from './actividades.repositorio';
 import type { EstadosActividadesServicio } from '../estados-actividades/estados-actividades.servicio';
 import { actividadNoDisponible } from './actividades.servicio';
+import type { RepartoRepositorio } from '../gastos/reparto.repositorio';
 import type { ResolvedorPuntos } from './ubicaciones';
 
 /** Solo lo que usa este servicio: permite probarlo con dobles en memoria. */
 export interface DependenciasUnirseActividad {
   transaccion: <T>(
-    operacion: (repositorio: Pick<ActividadesRepositorio, 'bloquearParaIncorporacion' | 'registrarParticipacion'>) => Promise<T>,
+    operacion: (
+      repositorio: Pick<ActividadesRepositorio, 'bloquearParaIncorporacion' | 'registrarParticipacion'>,
+      reparto: Pick<RepartoRepositorio, 'recalcular'>,
+    ) => Promise<T>,
   ) => Promise<T>;
+  reparto: Pick<RepartoRepositorio, 'parteSiSeUne'>;
   mapas: Pick<GoogleMaps, 'resolver'>;
   puntos: ResolvedorPuntos;
-  eventos: Pick<EventosDeActividades, 'participanteUnido'>;
+  eventos: Pick<EventosDeActividades, 'participanteUnido' | 'gastosRecalculados'>;
   logger: Pick<Logger, 'error'>;
   /** CU41 a demanda: si se rechaza porque la actividad ya empezó, se la pasa a Iniciada sin esperar a la tarea. */
   estados: Pick<EstadosActividadesServicio, 'iniciarSiCorresponde'>;
@@ -55,7 +60,13 @@ export class UnirseActividadServicio {
       organizadorId: incorporacion.organizadorId,
       cantidadInvitados: datos.invitados.length,
     });
+    this.dependencias.eventos.gastosRecalculados.notificar({ actividadId });
     return incorporacion.dto;
+  }
+
+  /** CU11 RN17: solo el total que le tocaría; el detalle de los gastos lo ven los participantes (CU34 RN1). */
+  async parteEstimada(actividadId: string, invitados: number): Promise<{ montoCentesimos: number }> {
+    return { montoCentesimos: await this.dependencias.reparto.parteSiSeUne(actividadId, invitados) };
   }
 
   /**
@@ -90,7 +101,7 @@ export class UnirseActividadServicio {
     lugaresPedidos: number,
   ): Promise<{ dto: IncorporacionDto; organizadorId: string | null }> {
     try {
-      return await this.dependencias.transaccion(async (repositorio) => {
+      return await this.dependencias.transaccion(async (repositorio, reparto) => {
         const encontrada = await repositorio.bloquearParaIncorporacion(actividadId, usuarioId);
         if (encontrada === null) {
           throw actividadNoDisponible();
@@ -103,12 +114,14 @@ export class UnirseActividadServicio {
           throw errorSinIncorporacion(motivo, actividad.cuposLibres());
         }
 
-        await repositorio.registrarParticipacion(actividadId, usuarioId, {
+        const participacionId = await repositorio.registrarParticipacion(actividadId, usuarioId, {
           tieneVehiculo: datos.tieneVehiculo,
           lugaresVehiculo: datos.lugaresVehiculo,
           puntoPartida,
           invitados: datos.invitados,
         });
+        // CU11 RN16: los gastos de todos se vuelven a dividir en la misma operación (ER4)
+        await reparto.recalcular(actividadId, participacionId, 'union');
         // Pendiente: CU18 – si llegó desde una invitación, marcarla aceptada en esta misma transacción (RN11)
         // Pendiente: CU22 – sumar el punto de partida al trayecto estimado si no aporta vehículo (RN10)
 

@@ -6,7 +6,12 @@ export const esquemasSwaggerPagos = {
     type: 'object',
     additionalProperties: false,
     required: ['pagadorId', 'receptorId', 'montoCentesimos'],
-    properties: { pagadorId: id, receptorId: id, montoCentesimos: monto },
+    properties: {
+      pagadorId: id,
+      receptorId: id,
+      montoCentesimos: monto,
+      comprobanteId: { type: 'string', format: 'uuid', nullable: true },
+    },
   },
   Pago: {
     type: 'object',
@@ -112,7 +117,7 @@ export const rutasSwaggerPagos = {
         type: 'object',
         additionalProperties: false,
         required: ['version', 'montoCentesimos'],
-        properties: { version, montoCentesimos: monto },
+        properties: { version, montoCentesimos: monto, comprobanteId: { type: 'string', format: 'uuid', nullable: true } },
       }),
       responses: { 200: respuesta(resultado), ...errores },
     },

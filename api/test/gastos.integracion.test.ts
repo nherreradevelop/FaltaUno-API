@@ -44,6 +44,8 @@ integracion('CU23–CU25 HTTP y SQL reales, esquema aislado', () => {
     montoCentesimos: 300,
     pagadorId: `p:${participacionA}`,
     participantes: [`p:${participacionB}`],
+    paraTodos: false,
+    comprobanteId: null,
     ...cambios,
   });
   const crear = (cambios: Partial<DatosGasto> = {}, clave = randomUUID()) =>
@@ -70,6 +72,7 @@ integracion('CU23–CU25 HTTP y SQL reales, esquema aislado', () => {
       '005_cu23_cu24_cu25_gastos.sql',
       '006_notificaciones_gastos.sql',
       '007_cu26_pagos.sql',
+      '014_cu34_gastos_en_cualquier_momento.sql',
     ])
       await db.query(readFileSync(path.resolve(__dirname, '../../db/migrations', archivo), 'utf8'));
     await db.query(
@@ -196,7 +199,7 @@ integracion('CU23–CU25 HTTP y SQL reales, esquema aislado', () => {
     expect((await repo.listar(actividad)).gastos).toHaveLength(0);
     expect(await repo.balances(actividad)).toEqual([]);
   });
-  it.each(['programada', 'archivada', 'cancelada'])('CU23 E3: rechaza actividad %s', async (estado) => {
+  it.each(['archivada', 'cancelada'])('CU23 E3: rechaza actividad %s', async (estado) => {
     await db.query('UPDATE actividad SET estado=$2 WHERE id=$1', [actividad, estado]);
     await expect(crear()).rejects.toMatchObject({ codigo: 'ACTIVIDAD_NO_ADMITE_GASTOS' });
   });

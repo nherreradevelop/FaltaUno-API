@@ -121,9 +121,11 @@ function iniciar(): void {
     process.once('SIGTERM', detener);
     process.once('SIGINT', detener);
   }
+  const eventosActividades = crearEventosDeActividades(logger);
   const desconectarFinanzas = conectarActualizacionesFinancieras(
     eventosGastos,
     eventosPagos,
+    eventosActividades,
     new FinanzasTiempoRealObservador(new FinanzasTiempoRealRepositorio(db), tiempoReal),
   );
   const desconectarGastos = conectarSuscripcionesDeGastos(
@@ -165,7 +167,7 @@ function iniciar(): void {
     verificadorGoogle: new VerificadorGoogle(config.GOOGLE_CLIENT_IDS, logger),
     notificaciones,
     pushAndroid,
-    eventosActividades: crearEventosDeActividades(logger),
+    eventosActividades,
     eventosAmigos: crearEventosDeAmigos(logger),
   };
   const accesoChat = new AccesoChatPostgres(db);

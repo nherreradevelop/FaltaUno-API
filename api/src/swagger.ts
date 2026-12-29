@@ -1,3 +1,5 @@
+import { rutasSwaggerComprobantes } from './modulos/comprobantes/comprobantes.swagger';
+import { esquemasSwaggerSalida, rutasSwaggerSalida } from './modulos/actividades/salir-actividad.swagger';
 import { esquemasSwaggerPagos, rutasSwaggerPagos } from './modulos/pagos/pagos.swagger';
 import { rutasSwaggerMensajeria } from './modulos/mensajeria/mensajeria.swagger';
 import { rutasSwaggerChatActividad } from './modulos/chat-actividad/chat-actividad.swagger';
@@ -51,6 +53,7 @@ export const documentoSwagger = {
   components: {
     securitySchemes: { sesion: { type: 'http', scheme: 'bearer' } },
     schemas: {
+      ...esquemasSwaggerSalida,
       ...esquemasSwaggerGastos,
       ...esquemasSwaggerPagos,
       Notificacion: esquemaSwaggerNotificacion,
@@ -199,6 +202,20 @@ export const documentoSwagger = {
                   },
                   avisos: { type: 'array', items: { type: 'string' }, description: 'Solo sin IA: avisos objetivos.' },
                   interpretacion: { type: 'string', nullable: true },
+                  horas: {
+                    type: 'array',
+                    description:
+                      'La hora de la actividad y las siguientes, haya o no un horario mejor. Vacío si el informe no las guardó.',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        hora: { type: 'string', example: '19:00' },
+                        probabilidadLluvia: { type: 'integer' },
+                        viento: { type: 'integer' },
+                        unidadViento: { type: 'string', example: 'km/h' },
+                      },
+                    },
+                  },
                   mejorHorario: {
                     type: 'object',
                     nullable: true,
@@ -359,6 +376,8 @@ export const documentoSwagger = {
     ...rutasSwaggerMensajeria,
     ...rutasSwaggerChatActividad,
     ...rutasSwaggerGastos,
+    ...rutasSwaggerComprobantes,
+    ...rutasSwaggerSalida,
     ...rutasSwaggerPagos,
     ...rutasSwaggerActividades,
     ...rutasSwaggerNotificaciones,

@@ -38,6 +38,7 @@ describe('CU26 + CU24/CU25 – servicio de pagos sin dependencias externas', () 
         PARTICIPACION,
         PARTICIPACION_OTRO,
         montoCentesimos,
+        null,
         true,
       );
       expect(tx.calcular).toHaveBeenCalledWith(ACTIVIDAD, undefined);
@@ -64,7 +65,12 @@ describe('CU26 + CU24/CU25 – servicio de pagos sin dependencias externas', () 
 
   it('CU26 RN1: el receptor también puede registrar el pago de su deuda a cobrar', async () => {
     const { servicio, tx } = armarPagos();
-    tx.gastos.actividad.mockResolvedValue({ estado: 'iniciada', inicio: AHORA, participacion_id: PARTICIPACION_OTRO });
+    tx.gastos.actividad.mockResolvedValue({
+      estado: 'iniciada',
+      inicio: AHORA,
+      participacion_id: PARTICIPACION_OTRO,
+      comprobante_obligatorio: false,
+    });
     await servicio.ejecutar(OTRO, ACTIVIDAD, CLAVE, 'registrar', DATOS);
     expect(tx.guardar).toHaveBeenCalledWith(
       expect.any(String),
@@ -73,6 +79,7 @@ describe('CU26 + CU24/CU25 – servicio de pagos sin dependencias externas', () 
       PARTICIPACION,
       PARTICIPACION_OTRO,
       400,
+      null,
       true,
     );
   });
@@ -112,7 +119,16 @@ describe('CU26 + CU24/CU25 – servicio de pagos sin dependencias externas', () 
     );
     expect(resultado).toEqual({ pago: actualizado, sinCambios: false });
     expect(tx.calcular).toHaveBeenCalledWith(ACTIVIDAD, PAGO_ID);
-    expect(tx.guardar).toHaveBeenCalledWith(PAGO_ID, ACTIVIDAD, PARTICIPACION, PARTICIPACION, PARTICIPACION_OTRO, 700, false);
+    expect(tx.guardar).toHaveBeenCalledWith(
+      PAGO_ID,
+      ACTIVIDAD,
+      PARTICIPACION,
+      PARTICIPACION,
+      PARTICIPACION_OTRO,
+      700,
+      null,
+      false,
+    );
     expect(notificar).toHaveBeenCalledWith({ tipo: 'pagoEditado', actividadId: ACTIVIDAD, pagoId: PAGO_ID, usuarioId: YO });
   });
 
@@ -177,7 +193,12 @@ describe('CU26 + CU24/CU25 – servicio de pagos sin dependencias externas', () 
   it('RN4: ambas partes consultan el detalle con el máximo calculado excluyendo el pago actual', async () => {
     const { servicio, tx } = armarPagos();
     expect(await servicio.detalle(YO, ACTIVIDAD, PAGO_ID)).toEqual({ ...PAGO, maximoCentesimos: 1000 });
-    tx.gastos.actividad.mockResolvedValue({ estado: 'iniciada', inicio: AHORA, participacion_id: PARTICIPACION_OTRO });
+    tx.gastos.actividad.mockResolvedValue({
+      estado: 'iniciada',
+      inicio: AHORA,
+      participacion_id: PARTICIPACION_OTRO,
+      comprobante_obligatorio: false,
+    });
     tx.calcular.mockResolvedValue([]);
     expect(await servicio.detalle(OTRO, ACTIVIDAD, PAGO_ID)).toEqual({ ...PAGO, maximoCentesimos: 0 });
     expect(tx.calcular).toHaveBeenCalledWith(ACTIVIDAD, PAGO_ID);
@@ -189,6 +210,8 @@ describe('CU26 + CU24/CU25 – servicio de pagos sin dependencias externas', () 
     tx.gastos.balances.mockResolvedValue([DEUDA, aCobrar, { deudorId: 'ajeno', acreedorId: 'otro-ajeno', montoCentesimos: 900 }]);
     expect(await servicio.opciones(YO, ACTIVIDAD)).toEqual({
       personas: PERSONAS,
+      personasQueSalieron: [],
+      comprobanteObligatorio: false,
       participacionActualId: PARTICIPACION,
       puedeEscribir: true,
       motivo: null,
@@ -209,7 +232,12 @@ describe('CU26 + CU24/CU25 – servicio de pagos sin dependencias externas', () 
   it('RNF-16: oculta historial vencido, conserva balances y bloquea detalle, consultas de intención y escrituras', async () => {
     const { servicio, tx, notificar } = armarPagos();
     tx.retencion.mockResolvedValue({ vencido: true, hasta: AHORA });
-    tx.gastos.actividad.mockResolvedValue({ estado: 'archivada', inicio: AHORA, participacion_id: PARTICIPACION });
+    tx.gastos.actividad.mockResolvedValue({
+      estado: 'archivada',
+      inicio: AHORA,
+      participacion_id: PARTICIPACION,
+      comprobante_obligatorio: false,
+    });
     expect(await servicio.listar(YO, ACTIVIDAD)).toMatchObject({
       pagos: [],
       siguienteCursor: null,
@@ -229,7 +257,7 @@ describe('CU26 + CU24/CU25 – servicio de pagos sin dependencias externas', () 
     expect(notificar).not.toHaveBeenCalled();
   });
 
-  it.each(['programada', 'cancelada', 'archivada', 'iniciada-vencida'])(
+  it.each(['archivada', 'iniciada-vencida'])(
     'CU26 E3/RN6: %s mantiene consulta en modo lectura y rechaza pagos',
     async (estado) => {
       const { servicio, tx } = armarPagos();
@@ -238,6 +266,7 @@ describe('CU26 + CU24/CU25 – servicio de pagos sin dependencias externas', () 
         estado: vencida ? 'iniciada' : estado,
         inicio: vencida ? new Date(AHORA.getTime() - 14 * 86400000) : AHORA,
         participacion_id: PARTICIPACION,
+        comprobante_obligatorio: false,
       });
       expect(await servicio.opciones(YO, ACTIVIDAD)).toMatchObject({ puedeEscribir: false, motivo: expect.any(String) });
       await expect(servicio.ejecutar(YO, ACTIVIDAD, CLAVE, 'registrar', DATOS)).rejects.toMatchObject({
@@ -254,6 +283,7 @@ describe('CU26 + CU24/CU25 – servicio de pagos sin dependencias externas', () 
       estado: 'iniciada',
       inicio: new Date(AHORA.getTime() - 14 * 86400000 + 1),
       participacion_id: PARTICIPACION,
+      comprobante_obligatorio: false,
     });
     expect(await servicio.opciones(YO, ACTIVIDAD)).toMatchObject({ puedeEscribir: true });
   });
@@ -262,7 +292,12 @@ describe('CU26 + CU24/CU25 – servicio de pagos sin dependencias externas', () 
     const { servicio, tx } = armarPagos();
     tx.gastos.actividad.mockResolvedValue(null);
     await expect(servicio.opciones(YO, ACTIVIDAD)).rejects.toMatchObject({ codigo: 'ACTIVIDAD_NO_DISPONIBLE', estado: 404 });
-    tx.gastos.actividad.mockResolvedValue({ estado: 'iniciada', inicio: AHORA, participacion_id: null });
+    tx.gastos.actividad.mockResolvedValue({
+      estado: 'iniciada',
+      inicio: AHORA,
+      participacion_id: null,
+      comprobante_obligatorio: false,
+    });
     await expect(servicio.listar(YO, ACTIVIDAD)).rejects.toMatchObject({ codigo: 'PAGOS_SIN_PERMISO', estado: 403 });
     expect(tx.listar).not.toHaveBeenCalled();
     expect(tx.retencion).not.toHaveBeenCalled();

@@ -25,4 +25,15 @@ describe('CU16 RN2 / RNF-21 – permisos y cierres en las pantallas conectadas',
     eventos.notificar({ actividadId: 'a', mensajeId: 'm', emisorId: 'v', enviadoEn: '2026-12-26T19:00:00Z' });
     expect(observador.actualizar).not.toHaveBeenCalled();
   });
+
+  it('CU12: avisa a quien sale de la actividad, para que su chat se cierre', async () => {
+    const actividades = crearEventosDeActividades({ error: jest.fn() });
+    const vivo = { emitirAUsuario: jest.fn() };
+    const eventos = new Observable<EventoChatActividad>(jest.fn());
+    conectarChatActividad(eventos, { actualizar: jest.fn() }, actividades, vivo);
+    actividades.participanteAbandono.notificar({ actividadId: 'a', usuarioId: 'u', organizadorId: 'o' });
+    await Promise.resolve();
+    expect(vivo.emitirAUsuario).toHaveBeenCalledTimes(1);
+    expect(vivo.emitirAUsuario).toHaveBeenCalledWith('u', 'chatActividad:actualizada', { actividadId: 'a' });
+  });
 });

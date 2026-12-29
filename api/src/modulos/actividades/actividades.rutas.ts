@@ -13,6 +13,9 @@ import { PronosticoServicio } from '../pronostico/pronostico.servicio';
 import { crearDestinoProvisional } from './destino-provisional';
 import { RemoverParticipanteServicio } from './remover-participante.servicio';
 import { UnirseActividadServicio } from './unirse-actividad.servicio';
+import { SalirActividadServicio } from './salir-actividad.servicio';
+import { GastosRepositorio } from '../gastos/gastos.repositorio';
+import { RepartoRepositorio } from '../gastos/reparto.repositorio';
 import { SilenciarActividadServicio } from './silenciar-actividad.servicio';
 import { IdempotenciaRepositorio } from './idempotencia.repositorio';
 import { crearEstadosActividadesServicio } from '../estados-actividades/crear-estados-actividades';
@@ -57,7 +60,9 @@ export function crearRutasActividades(contexto: Contexto): Router {
     logger: contexto.logger,
   });
   const incorporacion = new UnirseActividadServicio({
-    transaccion: enTransaccionDeActividades,
+    transaccion: (operacion) =>
+      enTransaccion(contexto.db, (tx) => operacion(new ActividadesRepositorio(tx), new RepartoRepositorio(tx))),
+    reparto: new RepartoRepositorio(contexto.db),
     mapas,
     puntos,
     eventos: contexto.eventosActividades,
@@ -66,12 +71,28 @@ export function crearRutasActividades(contexto: Contexto): Router {
   });
   const silencio = new SilenciarActividadServicio({ actividades: repositorio });
   const remocion = new RemoverParticipanteServicio({
-    transaccion: enTransaccionDeActividades,
+    transaccion: (operacion) =>
+      enTransaccion(contexto.db, (tx) =>
+        operacion(new ActividadesRepositorio(tx), new GastosRepositorio(tx), new RepartoRepositorio(tx)),
+      ),
     eventos: contexto.eventosActividades,
     logger: contexto.logger,
     estados,
   });
-  const controlador = new ActividadesControlador(servicio, creacion, incorporacion, silencio, remocion, pronostico);
+  const salida = new SalirActividadServicio({
+    transaccion: (operacion) =>
+      enTransaccion(contexto.db, (tx) =>
+        operacion({
+          actividades: new ActividadesRepositorio(tx),
+          gastos: new GastosRepositorio(tx),
+          reparto: new RepartoRepositorio(tx),
+        }),
+      ),
+    eventos: contexto.eventosActividades,
+    logger: contexto.logger,
+    estados,
+  });
+  const controlador = new ActividadesControlador(servicio, creacion, incorporacion, silencio, remocion, salida, pronostico);
   const limiteMapas = limitarIntentos(contexto.redis, 'mapas', {
     maximo: config.LIMITE_MAPAS_SOLICITUDES_MINUTO,
     ventanaEnMinutos: 1,
@@ -94,6 +115,10 @@ export function crearRutasActividades(contexto: Contexto): Router {
   rutas.get('/:id/pronostico', controlador.pronosticoDeActividad); // CU15
   // CU11: limiteMapas porque el punto de partida opcional se valida con Google
   rutas.post('/:id/participantes', limiteMapas, controlador.unirse);
+  rutas.get('/:id/parte-estimada', controlador.parteEstimada); // CU11 RN17
+  rutas.get('/:id/salida', controlador.consultarSalida); // CU12
+  rutas.post('/:id/salida', controlador.salir); // CU12
+  rutas.post('/:id/salida/gastos/:gastoId', controlador.resolverGastoDeSalida); // CU12 A2
   rutas.put('/:id/silencio', controlador.cambiarSilencio); // CU20
   rutas.delete('/:id/participantes/:usuarioId', controlador.removerParticipante); // CU31
   return rutas;

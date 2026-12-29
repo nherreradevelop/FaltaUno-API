@@ -4,15 +4,21 @@ import type { MotivoSinRemocion } from './actividad.entidad';
 import type { DatosRemoverParticipante, RemocionDto } from './actividades.dto';
 import type { EventosDeActividades } from './actividades.eventos';
 import type { ActividadesRepositorio } from './actividades.repositorio';
+import type { GastosRepositorio } from '../gastos/gastos.repositorio';
+import type { RepartoRepositorio } from '../gastos/reparto.repositorio';
 import { actividadNoDisponible } from './actividades.servicio';
 import type { EstadosActividadesServicio } from '../estados-actividades/estados-actividades.servicio';
 
 /** Solo lo que usa este servicio: permite probarlo con dobles en memoria. */
 export interface DependenciasRemoverParticipante {
   transaccion: <T>(
-    operacion: (repositorio: Pick<ActividadesRepositorio, 'bloquearParaRemocion' | 'registrarSalida'>) => Promise<T>,
+    operacion: (
+      repositorio: Pick<ActividadesRepositorio, 'bloquearParaRemocion' | 'registrarSalida'>,
+      gastos: Pick<GastosRepositorio, 'calcularBalancesSiSale'>,
+      reparto: Pick<RepartoRepositorio, 'gastosPagadosPor' | 'quitarDeGastosParaTodos' | 'recalcular'>,
+    ) => Promise<T>,
   ) => Promise<T>;
-  eventos: Pick<EventosDeActividades, 'participanteRemovido'>;
+  eventos: Pick<EventosDeActividades, 'participanteRemovido' | 'gastosRecalculados'>;
   logger: Pick<Logger, 'error'>;
   /** CU41 a demanda: si se rechaza porque la actividad ya empezó, se la pasa a Iniciada sin esperar a la tarea. */
   estados: Pick<EstadosActividadesServicio, 'iniciarSiCorresponde'>;
@@ -80,6 +86,7 @@ export class RemoverParticipanteServicio {
       motivo: datos.motivo,
       cuposLiberados: remocion.cuposLiberados,
     });
+    this.dependencias.eventos.gastosRecalculados.notificar({ actividadId });
     return remocion.dto;
   }
 
@@ -112,7 +119,7 @@ export class RemoverParticipanteServicio {
     motivoDeSalida: string | null,
   ): Promise<RemocionRegistrada> {
     try {
-      return await this.dependencias.transaccion(async (repositorio) => {
+      return await this.dependencias.transaccion(async (repositorio, gastos, reparto) => {
         const encontrada = await repositorio.bloquearParaRemocion(actividadId, usuarioIdARemover);
         if (encontrada === null) {
           throw actividadNoDisponible();
@@ -125,11 +132,26 @@ export class RemoverParticipanteServicio {
         }
 
         // La actividad está bloqueada, así que la participación no puede desaparecer entre la consulta y la baja
-        const salidaRegistrada =
-          removido.participacionId !== null && (await repositorio.registrarSalida(removido.participacionId, motivoDeSalida));
-        if (!salidaRegistrada) {
+        const { participacionId } = removido;
+        if (participacionId === null) {
           throw rechazo('yaNoParticipa');
         }
+        // E4 / RN10: la misma condición que para salir antes de empezar (CU12 RN7)
+        const pagoGastos = (await reparto.gastosPagadosPor(actividadId, participacionId)).length > 0;
+        const balances = await gastos.calcularBalancesSiSale(actividadId, participacionId);
+        const tieneSaldos = balances.some((balance) => [balance.deudorId, balance.acreedorId].includes(participacionId));
+        if (pagoGastos || tieneSaldos) {
+          throw errores.conflicto(
+            'PARTICIPANTE_CON_GASTOS',
+            'Esta persona tiene gastos o saldos sin resolver. Cuando los resuelvan, vas a poder removerla.',
+          );
+        }
+
+        await reparto.quitarDeGastosParaTodos(actividadId, participacionId);
+        if (!(await repositorio.registrarSalida(participacionId, motivoDeSalida))) {
+          throw rechazo('yaNoParticipa');
+        }
+        await reparto.recalcular(actividadId, participacionId, 'remocion'); // RN9
         // Pendiente: CU16 – el acceso al chat sale de la participación vigente (fecha_salida IS NULL): al salir, deja de tenerlo (RN5)
         // Pendiente: CU22 – retirar su punto de partida del trayecto estimado (paso 7, flujo A5)
 

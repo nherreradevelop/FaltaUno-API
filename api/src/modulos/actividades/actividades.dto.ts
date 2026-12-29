@@ -8,6 +8,7 @@ import {
   type OpcionDeActividad,
   type RolEnActividad,
   type Ubicacion,
+  ZONA_HORARIA,
 } from './actividad.entidad';
 import type {
   ActividadEncontrada,
@@ -31,7 +32,7 @@ export const esquemaPaginaIniciadas = z.object({
 export interface ActividadIniciadaDto {
   id: string;
   nombre: string;
-  deporte: { id: number; nombre: string };
+  deporte: { id: number; nombre: string; icono: string | null };
   estado: 'iniciada';
   fechaHoraInicio: string;
   fechaLimiteGastos: string;
@@ -261,6 +262,9 @@ export const TAMANO_PAGINA_PARTICIPANTES = 20;
 /** CU09: id de la actividad que se consulta. */
 export const esquemaIdDeActividad = z.string().uuid();
 
+/** CU11 RN17: cantidad de invitados externos con los que se uniría. */
+export const esquemaParteEstimada = z.object({ invitados: z.coerce.number().int().min(0).max(32766).default(0) });
+
 /** CU09 A1: página de la lista de participantes (query ?pagina=N, empieza en 1). */
 export const esquemaPaginaParticipantes = z.object({
   pagina: z.coerce
@@ -284,7 +288,7 @@ export interface PronosticoDto {
 export interface DetalleActividadDto {
   id: string;
   nombre: string;
-  deporte: { id: number; nombre: string };
+  deporte: { id: number; nombre: string; icono: string | null };
   /** RN4: Programada, Iniciada, Archivada o Cancelada. */
   estado: EstadoActividad;
   fechaHoraInicio: string;
@@ -332,7 +336,7 @@ export function aDetalleActividadDto(detalle: DetalleDeActividad, usuarioId: str
   return {
     id: actividad.id,
     nombre: actividad.nombre,
-    deporte: { id: actividad.deporte.id, nombre: actividad.deporte.nombre },
+    deporte: { id: actividad.deporte.id, nombre: actividad.deporte.nombre, icono: actividad.deporte.icono },
     estado: actividad.estado,
     fechaHoraInicio: actividad.fechaHoraInicio.toISOString(),
     fechaLimiteGastos: fechaLimiteGastos === null ? null : fechaLimiteGastos.toISOString(),
@@ -344,16 +348,24 @@ export function aDetalleActividadDto(detalle: DetalleDeActividad, usuarioId: str
     cuposOcupados: actividad.cuposOcupados,
     organizador,
     costoEstimadoCentesimos: actividad.costoEstimadoCentesimos,
-    pronostico: pronostico === null ? null : aPronosticoDto(pronostico, actividad.deporte.nombre),
+    pronostico: pronostico === null ? null : aPronosticoDto(pronostico, actividad.deporte.nombre, actividad.fechaHoraInicio),
     miRol: rol,
     opciones: actividad.opcionesPara(rol),
     silenciada: detalle.silenciadaPorElUsuario,
   };
 }
 
+/** "15:43" → "15:00", en hora de Uruguay: el clima se guarda por hora en punto. */
+function horaEnPunto(fecha: Date): string {
+  const hora = new Intl.DateTimeFormat('es-UY', { timeZone: ZONA_HORARIA, hour: '2-digit', hourCycle: 'h23' })
+    .formatToParts(fecha)
+    .find(({ type }) => type === 'hour')?.value;
+  return `${(hora ?? '').padStart(2, '0')}:00`;
+}
+
 /** CU15: si el informe trae tarjeta, se arma con los datos de la actividad; si no, queda el texto de antes. */
-function aPronosticoDto(pronostico: PronosticoDeActividad, deporte: string): PronosticoDto {
-  const tarjeta = armarTarjeta(pronostico.resumen, pronostico.datosAmbientales, deporte);
+function aPronosticoDto(pronostico: PronosticoDeActividad, deporte: string, fechaHoraInicio: Date): PronosticoDto {
+  const tarjeta = armarTarjeta(pronostico.resumen, pronostico.datosAmbientales, deporte, horaEnPunto(fechaHoraInicio));
   return {
     resumen: tarjeta === null ? pronostico.resumen : tarjetaComoTexto(tarjeta),
     tarjeta,
@@ -411,6 +423,8 @@ export const esquemaCrearActividad = z
     requiereVehiculo: z.boolean(),
     invitados: z.array(z.string().trim().min(1, 'Ingresá el nombre del participante externo.').max(100)).max(32766),
     costoEstimadoCentavos: z.number().int().min(0).max(999999999999).nullable(),
+    // CU10 RN12: el organizador puede exigir comprobante en los gastos y pagos
+    comprobanteObligatorio: z.boolean().default(false),
   })
   .strict()
   .superRefine((datos, contexto) => {

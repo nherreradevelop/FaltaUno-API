@@ -1,6 +1,6 @@
 /**
  * Avisos que generan los demás casos de uso (CU40 RN1). Cada tipo lo crea su caso de uso cuando exista:
- * Pendiente: CU12, CU13, CU17, CU21, CU29, CU32, CU36 y CU38.
+ * Pendiente: CU13, CU17, CU21, CU29, CU32, CU36 y CU38.
  */
 export const TIPOS_NOTIFICACION = [
   'mensajeActividad', // CU16: transporte push, sin persistencia en campana, igual que CU07.
@@ -12,7 +12,7 @@ export const TIPOS_NOTIFICACION = [
   'solicitudAmistadAceptada', // CU06 A1 paso 6
   'invitacionRecibida', // Pendiente: CU17 – Invitar a una actividad
   'participanteUnido', // CU11 – Unirse a una actividad (aviso al organizador)
-  'participanteAbandono', // Pendiente: CU12 – Abandonar una actividad (aviso al organizador)
+  'participanteAbandono', // CU12 – Abandonar una actividad (aviso al organizador)
   'actividadCancelada', // Pendiente: CU13 – Cancelar una actividad
   'actividadEditada', // Pendiente: CU29 – Editar una actividad
   'actividadArchivada', // CU41 paso 7 y CU32 A1 – archivado automático; Pendiente: CU32 – archivado manual

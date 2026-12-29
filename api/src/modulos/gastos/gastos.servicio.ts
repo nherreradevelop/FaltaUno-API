@@ -2,9 +2,18 @@ import { createHash, randomUUID } from 'node:crypto';
 import { AppError, errores } from '../../comun/errores';
 import type { Observable } from '../../comun/observable';
 import { Gasto, type PersonaGasto } from './gasto.entidad';
-import { esquemaCursorGasto, type AccionGasto, type DatosGasto, type OpcionesGasto, type ResultadoGasto } from './gastos.dto';
+import {
+  esquemaCursorGasto,
+  type AccionGasto,
+  type DatosGasto,
+  type GastoDto,
+  type OpcionesGasto,
+  type ResultadoGasto,
+} from './gastos.dto';
 import type { EventoGasto } from './gastos.eventos';
 import type { GastosRepositorio } from './gastos.repositorio';
+import { motivoSinGastos } from './plazo-de-gastos';
+import { validarComprobante } from '../comprobantes/comprobantes.servicio';
 import { destinatariosDeGasto, TEXTO_NOTIFICACION_GASTO } from './gastos.notificaciones';
 
 const EVENTO_POR_ACCION: Record<AccionGasto, EventoGasto['tipo']> = {
@@ -111,20 +120,31 @@ export class GastosServicio {
         const id = gastoId ?? randomUUID();
         const personas = await repo.personas(actividadId);
         let sinCambios = false;
-        if (accion === 'eliminar') await repo.eliminar(id);
-        else {
+        if (accion === 'eliminar') {
+          if (anterior?.cerrado)
+            throw gastoCerrado('No se puede eliminar: reabriría una cuenta ya cerrada con alguien que salió.');
+          await repo.eliminar(id);
+        } else {
           if (!datos) throw errores.validacion({ cuerpo: 'Faltan los datos del gasto.' });
-          const seleccionadas = datos.participantes.map((personaId) => this.persona(personas, personaId, 'participantes'));
-          const pagador = this.persona(personas, datos.pagadorId, 'pagadorId');
-          const partes = new Gasto(datos.montoCentesimos, seleccionadas).repartir();
-          sinCambios =
-            anterior !== null &&
-            anterior.concepto === datos.concepto &&
-            anterior.montoCentesimos === datos.montoCentesimos &&
-            anterior.pagadorId === datos.pagadorId &&
-            JSON.stringify(anterior.partes.map((p) => p.personaId).sort()) === JSON.stringify([...datos.participantes].sort());
-          if (!sinCambios)
+          await validarComprobante(repo.comprobantes, {
+            actividadId,
+            participacionId: actividad.participacion_id!,
+            destinoId: id,
+            comprobanteId: datos.comprobanteId,
+            comprobanteAnteriorId: anterior?.comprobante?.id ?? null,
+            esNuevo: accion === 'registrar',
+            obligatorio: actividad.comprobante_obligatorio,
+          });
+          sinCambios = anterior !== null && esElMismoGasto(anterior, datos);
+          if (!sinCambios && anterior?.cerrado) await this.guardarCerrado(repo, anterior, datos);
+          else if (!sinCambios) {
+            // CU23 RN8: con "Todos", el reparto sale de quienes participan ahora y no de lo que veía el cliente (E4)
+            const elegidas = datos.paraTodos ? personas.map((persona) => persona.id) : datos.participantes;
+            const seleccionadas = elegidas.map((personaId) => this.persona(personas, personaId, 'participantes'));
+            const pagador = this.persona(personas, datos.pagadorId, 'pagadorId');
+            const partes = new Gasto(datos.montoCentesimos, seleccionadas).repartir();
             await repo.guardar(id, actividadId, actividad.participacion_id!, datos, pagador, partes, accion === 'registrar');
+          }
         }
         if (!sinCambios) await repo.recalcular(actividadId);
         const gasto = await repo.detalle(actividadId, id);
@@ -162,7 +182,16 @@ export class GastosServicio {
       puedeEscribir: motivo === null,
       motivo,
       participacionActualId: actividad.participacion_id!,
+      personasQueSalieron: await repo.personasQueSalieron(actividadId),
+      comprobanteObligatorio: actividad.comprobante_obligatorio,
     };
+  }
+
+  /** CU24 E5 y RN11: los montos con alguien que ya salió quedaron saldados; solo se corrigen el concepto y el comprobante. */
+  private async guardarCerrado(repo: GastosRepositorio, anterior: GastoDto, datos: DatosGasto): Promise<void> {
+    if (!tieneElMismoReparto(anterior, datos))
+      throw gastoCerrado('Este gasto involucra a alguien que ya salió: solo podés cambiar el concepto y el comprobante.');
+    await repo.guardarSinMontos(anterior.id, datos.concepto, datos.comprobanteId);
   }
 
   private async autorizar(repo: GastosRepositorio, usuarioId: string, actividadId: string, bloquear: boolean) {
@@ -174,11 +203,7 @@ export class GastosServicio {
   }
 
   private motivo(actividad: { estado: string; inicio: Date }): string | null {
-    if (actividad.estado === 'programada') return 'Los gastos podrán registrarse cuando la actividad se inicie.';
-    if (actividad.estado !== 'iniciada') return 'Esta actividad ya no admite cambios en sus gastos.';
-    if (this.ahora().getTime() >= actividad.inicio.getTime() + 14 * 24 * 60 * 60 * 1000)
-      return 'Terminó el plazo de 14 días para modificar los gastos.';
-    return null;
+    return motivoSinGastos(actividad, this.ahora());
   }
 
   private persona(personas: PersonaGasto[], id: string, campo: string): PersonaGasto {
@@ -204,6 +229,24 @@ export class GastosServicio {
       this.dependencias.alFallarAuditoria(fallo, evento);
     }
   }
+}
+
+/** CU24 A2: con "Todos", la lista de personas no cuenta como cambio porque la arma la API. */
+function tieneElMismoReparto(anterior: GastoDto, datos: DatosGasto): boolean {
+  if (anterior.montoCentesimos !== datos.montoCentesimos || anterior.pagadorId !== datos.pagadorId) return false;
+  if (anterior.paraTodos !== datos.paraTodos) return false;
+  if (datos.paraTodos) return true;
+  const partesAnteriores = anterior.partes.map((parte) => parte.personaId).sort();
+  return JSON.stringify(partesAnteriores) === JSON.stringify([...datos.participantes].sort());
+}
+
+function esElMismoGasto(anterior: GastoDto, datos: DatosGasto): boolean {
+  const mismoComprobante = (anterior.comprobante?.id ?? null) === datos.comprobanteId;
+  return anterior.concepto === datos.concepto && mismoComprobante && tieneElMismoReparto(anterior, datos);
+}
+
+function gastoCerrado(mensaje: string) {
+  return errores.conflicto('GASTO_CERRADO', mensaje);
 }
 
 function noDisponible() {

@@ -54,6 +54,15 @@ integracion('CU11 HTTP + PostgreSQL + Redis reales', () => {
     await db.query(
       readFileSync(path.resolve(__dirname, '../../db/migrations/013_cu31_historico_de_participaciones.sql'), 'utf8'),
     );
+    // CU11 RN16, CU12 y CU31 RN9: cambiar quiénes participan recalcula los gastos
+    for (const migracion of [
+      '005_cu23_cu24_cu25_gastos.sql',
+      '006_notificaciones_gastos.sql',
+      '007_cu26_pagos.sql',
+      '014_cu34_gastos_en_cualquier_momento.sql',
+    ]) {
+      await db.query(readFileSync(path.resolve(__dirname, '../../db/migrations', migracion), 'utf8'));
+    }
     await db.query(
       readFileSync(path.resolve(__dirname, '../../db/migrations/004_cu10_origen_opcional_destino_provisional.sql'), 'utf8'),
     );

@@ -42,12 +42,27 @@ export interface ParticipanteRemovido {
   cuposLiberados: number;
 }
 
+/** CU12 paso 10: un participante salió por su cuenta. Se emite después del commit. */
+export interface ParticipanteAbandono {
+  actividadId: string;
+  usuarioId: string;
+  /** null si el organizador cerró su cuenta (CU33): no hay a quién avisarle. */
+  organizadorId: string | null;
+}
+
+/** CU23 RN8: cambió quiénes participan y con eso los gastos. Refresca las pantallas abiertas de la actividad. */
+export interface GastosRecalculados {
+  actividadId: string;
+}
+
 /** Eventos de dominio del módulo de actividades. Los observadores se conectan en suscripciones.ts. */
 export interface EventosDeActividades {
   actividadCreada: Observable<ActividadCreada>;
   participanteUnido: Observable<ParticipanteUnido>;
   actividadArchivada: Observable<ActividadArchivada>;
   participanteRemovido: Observable<ParticipanteRemovido>;
+  participanteAbandono: Observable<ParticipanteAbandono>;
+  gastosRecalculados: Observable<GastosRecalculados>;
 }
 
 export function crearEventosDeActividades(logger: Pick<Logger, 'error'>): EventosDeActividades {
@@ -80,6 +95,19 @@ export function crearEventosDeActividades(logger: Pick<Logger, 'error'>): Evento
           usuarioId: evento.usuarioId,
         },
         'Falló un observador de participanteRemovido',
+      ),
+    ),
+    // Un observador que falla no revierte la salida (CU12): solo se registra
+    participanteAbandono: new Observable<ParticipanteAbandono>((error, evento) =>
+      logger.error(
+        { evento: 'observador_participante_abandono_fallido', err: error, ...evento },
+        'Falló un observador de participanteAbandono',
+      ),
+    ),
+    gastosRecalculados: new Observable<GastosRecalculados>((error, evento) =>
+      logger.error(
+        { evento: 'observador_gastos_recalculados_fallido', err: error, ...evento },
+        'Falló un observador de gastosRecalculados',
       ),
     ),
     // Un observador que falla no revierte el archivado (CU41 ER2): solo se registra
